@@ -1,0 +1,112 @@
+extern alias Analyzers;
+
+namespace CSharpV.Analyzers.Test;
+
+using System.Threading.Tasks;
+using NUnit.Framework;
+using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
+
+[TestFixture]
+internal sealed class MalformedPreconditionTests
+{
+    private const string Id = "CSV2001";
+
+    [Test]
+    public async Task TestReportsMissingCondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <{|#0:precondition|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition is missing the 'condition' attribute")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsMissingException()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <{|#0:precondition|} condition="x is not null">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition is missing the 'exception' attribute")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsOnlyUnknownAttribute()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition {|#0:condtion="x is not null"|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition has an unknown 'condtion' attribute")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresEmptyCondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresWellFormedPrecondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+}

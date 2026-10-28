@@ -7,6 +7,7 @@
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Debug'">
@@ -37,14 +38,27 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\Analyzers\Analyzers.csproj" />
-        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" />
+        <ProjectReference Include="..\Analyzers\Analyzers.csproj" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <!-- The same versions as in Analyzers.csproj, so that the bundled assemblies are the ones the analyzer was built with. -->
+    <ItemGroup>
+        <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.ContractCatalog" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel-Debug" Version="2.1.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel" Version="2.1.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
     </ItemGroup>
 
     <Target Name="_AddAnalyzersToOutput">
         <ItemGroup>
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="package-icon.png" PackagePath="" />
             <TfmSpecificPackageFile Include="README-short.md" PackagePath="" />
         </ItemGroup>

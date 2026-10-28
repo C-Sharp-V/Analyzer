@@ -1,0 +1,51 @@
+namespace CSharpV.Analyzers.Test;
+
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp.Testing;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Testing;
+
+internal static class AnalyzerVerifier
+{
+    public const string CSharpVConfigPath = "/.globalconfig";
+    public const string CSharpVConfig = "is_global = true\nbuild_property.build_with_csharpv = true\n";
+
+    public static async Task VerifyAsync<TAnalyzer>(string source, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        if (isCSharpV)
+            Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
+
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyCodeFixAsync<TAnalyzer, TCodeFix>(string source, string fixedSource, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+        where TCodeFix : CodeFixProvider, new()
+    {
+        CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            FixedCode = fixedSource,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        if (isCSharpV)
+            Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
+
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static DiagnosticResult Diagnostic(string id, int location, string message)
+        => new DiagnosticResult(id, DiagnosticSeverity.Warning).WithLocation(location).WithMessage(message);
+}

@@ -156,9 +156,11 @@ The code of a constructor includes the code that runs as part of it:
 
 Primary constructors are in scope. The code of a primary constructor is the call to the base type constructor in the base list, `: Base(…)`, and the initializers of the instance fields and properties of the type. Its documentation is the documentation comment of the type: the `<exception>` tags of the type document the primary constructor. A type without a primary constructor has no code that its `<exception>` tags could document, so [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) reports each of them.
 
+In the messages of these two diagnostics, the code is named after its kind and name: `Method 'Read'` for a method, `Constructor 'Reader'` for a constructor, including a primary constructor, and, for the `<exception>` tags of a type without a primary constructor, the kind of the type followed by its name, such as `Class 'Reader'`.
+
 ### CSV1000: `Tag <exception> is obsolete`
 
-This diagnostic is reported for any `<exception>` tag of a method for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as constructors, since `<precondition>` is supported on methods only.
+This diagnostic is reported for any `<exception>` tag of a method for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as constructors, since `<precondition>` is supported on methods only. It is reported on the `cref` attribute.
 
 ````cs
 /// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
@@ -186,7 +188,7 @@ An exception can escape the method unless a `catch` clause stops it, according t
 
 The `<inheritdoc>` tag is not resolved: an exception documented only in the inherited documentation is reported as undocumented.
 
-The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first `throw` of that type in the method, in source order, and its message names the type.
+The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
 
 ````cs
 /// <summary>Reads the content of a file.</summary>
@@ -288,7 +290,7 @@ When [CSV2004](#csv2004-invalid-condition-in-precondition) or [CSV2006](#csv2006
 
 ### CSV2000: `Contract tag not supported on this member`
 
-This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, or any other member.
+This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`.
 
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 
@@ -313,7 +315,7 @@ In the last example, the `condition` attribute is also missing, but only the fir
 
 ### CSV2002: `Exception type could not be resolved`
 
-This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value could not be resolved as a type.
+This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value could not be resolved as a type. It is reported on the `exception` attribute.
 
 ````cs
 /// <precondition condition="x is not null" exception="SomeException">x must not be null.</precondition> // CSV2002: Precondition exception type 'SomeException' could not be resolved
@@ -321,7 +323,7 @@ This diagnostic is reported in any `<precondition>` tag for which the `exception
 
 ### CSV2003: `Invalid exception type`
 
-This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it.
+This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it. It is reported on the `exception` attribute.
 
 ````cs
 /// <precondition condition="x is not null" exception="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
@@ -338,7 +340,7 @@ public static void ReadRecords(int count)
 
 ### CSV2004: `Invalid condition in precondition`
 
-This diagnostic is reported for any `<precondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section.
+This diagnostic is reported for any `<precondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section. It is reported on the `condition` attribute.
 
 ````cs
 /// <precondition condition="x is whatever" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2004: Precondition 'x is whatever' is not a valid condition
@@ -358,7 +360,7 @@ When this diagnostic is reported for a tag, [CSV2006](#csv2006-invalid-condition
 
 ### CSV2006: `Invalid condition in postcondition`
 
-This diagnostic is reported for any `<postcondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section.
+This diagnostic is reported for any `<postcondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section. It is reported on the `condition` attribute.
 
 ````cs
 /// <postcondition condition="result is whatever">result must not be null.</postcondition> // CSV2006: Postcondition 'result is whatever' is not a valid condition
@@ -368,7 +370,7 @@ Postconditions can use the name `result` for the return value, and are treated s
 
 ### CSV2007: `Description should end with a period`
 
-This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional.
+This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional. It is reported on the name of the tag in its start tag.
 
 ````cs
 /// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
@@ -381,6 +383,8 @@ A `<precondition>` or `<postcondition>` tag is malformed if one of its required 
 Only the first problem found in a tag is reported:
 + The attributes of the tag are examined in source order, and the first one that is not allowed is reported.
 + Otherwise, the first missing attribute is reported, in the order `condition`, then `exception`.
+
+A missing attribute is reported on the name of the tag in its start tag. An attribute that is not allowed is reported on that attribute.
 
 An attribute that is present but empty is not missing: for example, an empty `condition` attribute, such as the one left by the [CSV1000](#csv1000-tag-exception-is-obsolete) code fix, is reported by [CSV2004](#csv2004-invalid-condition-in-precondition) in a precondition, or by [CSV2006](#csv2006-invalid-condition-in-postcondition) in a postcondition.
 
