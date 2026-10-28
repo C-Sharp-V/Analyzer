@@ -1,0 +1,435 @@
+# Analyzer - Specification
+
+This is the specification document for the C#V analyzer.
+
+## Summary
+
+This section is informative only. It provides some context.
+
+C#V extends C# capabilities, but necessitates new error checking. For example, the boolean expression in a precondition can be invalid, with syntax errors or unknown identifiers.
+
+The role of the analyzer is to detect and report these errors as soon as possible to the user, before they show up later in the tool chain.
+
+C#V provides its own compiler. When the analyzer runs in the context of the C#V compiler some diagnostics are enabled. Otherwise, they are disabled because the standard compiler does not support the feature associated with the diagnostic.
+
+The analyzer operates at three levels:
++ On regular C# code by providing extended analysis, such as detecting undocumented exceptions.
++ On regular C# code where the standard Roslyn compiler tolerates elements, such as the `<precondition>` documentation tag, but performs no check on them.
++ On C#V extensions such as the new `imply` or `result` keywords. These extensions are not defined yet, and are only mentioned for context.
+
+## Architecture
+
+The analyzer is a regular Roslyn analyzer, with an assembly to analyze the code, and another to provide code fixes.
+
+To be able to run diagnostics, the analyzer requires code contract files, available in the [Contract Catalog][contract-catalog-spec] package. The content of these files is embedded in the catalog assembly, so that no access to file is necessary.
+
+The compiler loads the dependencies of an analyzer only from the files passed to it as analyzers, never from the dependencies of the analyzer package or from the references of the project. The analyzer package therefore bundles, in its `analyzers/dotnet/cs` folder, the catalog assemblies and their dependencies: `CSharpV.ContractCatalog`, `CSharpV.ContractCatalog.ReaderWriter`, `CSharpV.DataModel`, `CSharpV.DataModelExtensions` and `Microsoft.Bcl.HashCode`. Assemblies provided by the compiler, such as `System.Collections.Immutable` and `System.Text.Json`, are not bundled.
+
+To use a more recent catalog without a new version of the analyzer, a project references the `C-Sharp-V.ContractCatalog.Analyzer` package, which contains the same assemblies in its own `analyzers/dotnet/cs` folder. When several versions of an assembly are passed to the compiler as analyzer files, the compiler loads the highest version for all analyzers, so the analyzer uses the most recent catalog available. This requires that:
++ The catalog assemblies and their dependencies stay backward compatible within a major version.
++ All C#V analyzers and catalog packages used in a project share the same major version, since the compiler would load a more recent major version just as well.
+
+All diagnostic identifiers begin with the CSV prefix followed by a number in the thousands. Ex: CSV1002.
+
+Each diagnostic belongs to one of two categories:
++ `Documentation`, for diagnostics that check what an XML documentation comment states or how it is written.
++ `Contracts`, for diagnostics that check whether a code contract is valid.
+
+The following table lists the diagnostics with their category, their default severity, whether they have a code fix, and the compilers they run on, as described in [Recognizing The C#V Compiler](#recognizing-the-cv-compiler).
+
+Diagnostic | Category | Severity | Code fix | Compilers
+-----------|----------|----------|----------|----------
+[CSV1000](#csv1000-tag-exception-is-obsolete) | Documentation | Warning | Yes | C#V only
+[CSV1001](#csv1001-method-may-throw-undocumented-exception) | Documentation | Warning | No | All
+[CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All
+[CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All
+[CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All
+[CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All
+[CSV2003](#csv2003-invalid-exception-type) | Documentation | Warning | No | All
+[CSV2004](#csv2004-invalid-condition-in-precondition) | Contracts | Warning | No | C#V only
+[CSV2005](#csv2005-malformed-postcondition) | Documentation | Warning | No | All
+[CSV2006](#csv2006-invalid-condition-in-postcondition) | Contracts | Warning | No | C#V only
+[CSV2007](#csv2007-description-should-end-with-a-period) | Documentation | Warning | No | All
+
+[CSV3000](#csv3000-code-contract-error), a future diagnostic, will belong to the `Contracts` category.
+
+## Data Model
+
+All classes representing objects manipulated by the analyzer are imported from the data model package, specified in [this document][data-model-spec]. The analyzer requires version 2.1.0 or later, the first one that targets `netstandard2.0`, and bundles it as described in the [Architecture](#architecture) section.
+
+## New Tags
+
+This section describes the new documentation tags that the analyzer supports. In practice the Roslyn compiler tolerates tags it doesn't know about, but the analyzer requires a precise definition.
+
+The `<precondition>` and `<postcondition>` tags apply to methods only. Constructors, finalizers, operators, conversion operators, and the accessors of properties, indexers and events are excluded. This may change in a future version. A tag on any other member, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member).
+
+### The `<precondition>` Tag
+
+This tag provides a way to document the preconditions a method requires.
+
+Syntax:
+
+`<precondition condition="expr" exception="type">description</precondition>`
+
+where
+
+`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. This attribute is required.
+
+`exception="type"` is the name of a type. The given type must exist, must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method. The resolution rule for the type is the same as the `cref` attribute in the `<exception>` tag. This attribute is required.
+
+`description` is a description of the precondition and is optional.
+
+Example:
+
+```cs
+public class DataBaseOperations
+{
+    /// <precondition condition="count >= 0" exception="ArgumentOutOfRangeException">
+    /// The count must not be negative.
+    /// </precondition>
+    public static void ReadRecords(int count)
+    {
+        ...
+    }
+}
+```
+
+### The `<postcondition>` Tag
+
+This tag provides a way to document the postconditions a method ensures.
+
+Syntax:
+
+`<postcondition condition="expr">description</postcondition>`
+
+where
+
+`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. Note that as described in that section, the name `result` represents the return value of the method. This attribute is required.
+
+`description` is a description of the postcondition and is optional.
+
+Example:
+
+```cs
+public class MoreMath
+{
+    /// <postcondition condition="result >= 0">
+    /// The result is never <see cref="float.NaN"/> and is non-negative.
+    /// </postcondition>
+    public static float Square(float value)
+    {
+        return float.IsNaN(value)
+            ? 0
+            : value * value;
+    }
+}
+```
+
+## Recognizing The C#V Compiler
+
+For some diagnostics the analyzer needs to know if the compiler is the regular Roslyn compiler, or the custom C#V compiler. This is done by checking the `build_property.build_with_csharpv` property in `AnalyzerConfigOptionsProvider.GlobalOptions`: if the property exists and its value is `true`, compared case-insensitively, then the compiler is C#V, otherwise it is not.
+
+The analyzer only reads this property. The C#V compiler toolchain is responsible for it: it sets the MSBuild property `build_with_csharpv` to `true`, and declares it as a compiler-visible property, since an MSBuild property is visible to analyzers only if it is declared this way:
+
+```xml
+<PropertyGroup>
+    <build_with_csharpv>true</build_with_csharpv>
+</PropertyGroup>
+<ItemGroup>
+    <CompilerVisibleProperty Include="build_with_csharpv" />
+</ItemGroup>
+```
+
+The standard toolchain does neither, so the analyzer sees the property as missing. Tests of the diagnostics that run only with the C#V compiler provide the property the same way when they build a project, or as the global analyzer config entry `build_property.build_with_csharpv = true` when they run the analyzer directly.
+
+The table in the [Architecture](#architecture) section states which compilers each diagnostic runs on. A diagnostic runs on all compilers unless specified otherwise.
+
+## Standard Diagnostics
+
+These diagnostics are reported for regular C# code without considering C#V extensions, and are suitable for any C# program. Some of them run only with the C#V compiler, as stated in the table of the [Architecture](#architecture) section, but they don't make use of C#V extensions.
+
+In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`.
+
+The code of a constructor includes the code that runs as part of it:
++ The constructor initializer, `: base(…)` or `: this(…)`.
++ The initializers of the instance fields and properties of the type, if the constructor does not call `: this(…)`. They run in every instance constructor that doesn't chain to another one.
+
+Primary constructors are in scope. The code of a primary constructor is the call to the base type constructor in the base list, `: Base(…)`, and the initializers of the instance fields and properties of the type. Its documentation is the documentation comment of the type: the `<exception>` tags of the type document the primary constructor. A type without a primary constructor has no code that its `<exception>` tags could document, so [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) reports each of them.
+
+### CSV1000: `Tag <exception> is obsolete`
+
+This diagnostic is reported for any `<exception>` tag of a method for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as constructors, since `<precondition>` is supported on methods only.
+
+````cs
+/// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
+````
+
+A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute value becomes the `exception` attribute value, and the description is kept unchanged. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
+
+````cs
+/// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
+````
+
+### CSV1001: `Method may throw undocumented exception`
+
+This diagnostic only applies to methods that contain at least one documentation tag already. The `///` comment is not sufficient: the documentation must include one of the tags described in the [Annex D Documentation comments][csharp-definition-annex-d] page.
+
+It looks for `throw` statements and `throw` expressions in a method. For such a given exception it checks:
++ Whether the exception, or one of its base types, is documented in an `<exception>` tag.
++ If not documented it checks whether the exception can escape the method.
+
+The type of the exception is the static type of the thrown expression. If that type is a type parameter, its effective base class is used. A `throw;` statement rethrows the exception of the enclosing `catch` clause, and its type is the type declared by that clause, or `Exception` if the clause declares none.
+
+`throw` statements and expressions inside a lambda, an anonymous method or a local function are not considered for the enclosing method, since they run only when the function is invoked, and [CSV1001](#csv1001-method-may-throw-undocumented-exception) does not follow calls.
+
+An exception can escape the method unless a `catch` clause stops it, according to the [Exception Escape](#exception-escape) rules below.
+
+The `<inheritdoc>` tag is not resolved: an exception documented only in the inherited documentation is reported as undocumented.
+
+The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first `throw` of that type in the method, in source order, and its message names the type.
+
+````cs
+/// <summary>Reads the content of a file.</summary>
+public static string Read(string path)
+{
+    if (!File.Exists(path))
+        throw new IOException("The file does not exist."); // CSV1001: Method 'Read' may throw 'IOException', which is not documented
+
+    return File.ReadAllText(path);
+}
+````
+
+Exceptions `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, are ignored. They are not checked to see if documented, thrown, or caught. In methods, but not in constructors, `ArgumentException` and any exception that derives from it are ignored in the same way.
+
+The reason `ArgumentException` is ignored in methods is that presumably it will be converted at some point to a precondition, under [CSV1000](#csv1000-tag-exception-is-obsolete). Constructors do not support preconditions, so in constructors it is checked like any other exception. The purpose of [CSV1001](#csv1001-method-may-throw-undocumented-exception) is to handle other exceptions that may have been forgotten in the documentation.
+
+The root type `Exception` is also ignored, but (obviously) its descendants are not. A `throw` of `Exception` itself is not checked, and `<exception cref="System.Exception">` does not document any exception. A `catch (Exception)` clause still catches all exceptions.
+
+#### Exception Escape
+
+An exception of type `E` thrown at some point of a method can escape the method unless a `catch` clause stops it. The rules are as follows:
++ Only the `catch` clauses of a `try` statement whose `try` block contains the point are considered. An exception thrown in a `catch` or `finally` block is not handled by the clauses of the same `try` statement, only by those of enclosing `try` statements.
++ The clauses are examined in order, and the first one that catches `E` handles it. A clause catches `E` if it declares no type, or if it declares `E` or a base type of `E`, and if it has no `when` filter.
++ A clause with a `when` filter, or that declares a type derived from `E`, catches only some exceptions of type `E`. It is skipped, and the following clauses are examined, as if it did not catch `E`.
++ If the clause that handles `E` contains a reachable `throw;` statement, or a reachable `throw` of its exception variable, `E` escapes from this clause. It is then examined in the same way against the enclosing `try` statements.
++ A `throw` of a new exception in a `catch` clause is a separate `throw`, checked on its own.
++ If no clause of a `try` statement handles `E`, it is examined against the enclosing `try` statements. If there are none, `E` escapes the method.
++ A `finally` block never stops an exception.
+
+### CSV1002: `Method is documenting an exception it cannot throw`
+
+This diagnostic is reported on the `cref` attribute of each `<exception>` tag that fails the check.
+
+````cs
+/// <summary>Computes the sum of two values.</summary>
+/// <exception cref="System.IO.FileNotFoundException">The file does not exist.</exception> // CSV1002: Method 'Sum' documents 'FileNotFoundException', which it cannot throw
+public static int Sum(int a, int b) => a + b;
+````
+
+In this rule, a *call* is any code that runs a member, explicitly or implicitly:
++ Method invocations, including extension methods, local functions and lambdas.
++ Object creation (constructors), and constructor initializers, `: base(…)` or `: this(…)`, including the call to the base type constructor of a primary constructor.
++ Property and indexer accesses (getters and setters).
++ Event `add`, `remove` and invocation.
++ User-defined operators and conversions.
++ Implicit calls:
+  * `GetEnumerator`, `MoveNext` and `Current` in `foreach`, and `GetAsyncEnumerator`, `MoveNextAsync` and `Current` in `await foreach`.
+  * `Dispose` in `using` and `foreach`, and `DisposeAsync` in `await using` and `await foreach`.
+  * `GetAwaiter` and `GetResult` in `await`.
+  * `Monitor.Enter` and `Monitor.Exit` in `lock`, or the `Lock` type methods when locking on a `System.Threading.Lock`.
+  * `Deconstruct` in deconstructions.
+  * `Add` in collection initializers.
+  * The clone method in a `with` expression on a record.
+  * The handler methods of an interpolated string handler, such as `AppendLiteral` and `AppendFormatted`.
+
+A local function or a lambda is treated as a `private` member. A delegate invocation has no known target and is treated as a call to a non-private member not found in the contract catalog.
+
+It checks all `<exception>` documentation tags in a method and for each of them makes sure that one of these conditions holds true:
++ There is a call to a member that is not `private`. In this case:
+  * The analyzer uses the contract catalog to find the member contract. If the contract is found, and the exception is not listed in the list of documented exceptions, the analyzer assumes it cannot throw it.
+  * Otherwise, the member could throw the exception, and that's all we need to know.
++ There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively).
++ The method contains a `throw` statement or expression, or other elements that can throw it:
+  * Division and remainder (`/`, `%`, `/=`, `%=`) with an integral or `decimal` divisor (`DivideByZeroException`). Floating-point division does not throw.
+  * Arithmetic and explicit numeric conversions in a checked context: a `checked` expression or statement, or the whole project when `CheckForOverflowUnderflow` is set (`OverflowException`).
+  * `decimal` arithmetic and explicit conversions to or from `decimal`, in any context (`OverflowException`).
+  * Division and remainder of `int` or `long` by `-1`, in any context, since `int.MinValue / -1` and `long.MinValue / -1` overflow (`OverflowException`). Unless the divisor is a constant other than `-1`, any `int` or `long` division or remainder can throw it.
+  * Array creation with a size that is not a constant, since a negative size throws (`OverflowException`).
+  * Array element access, including with an index from end such as `^1` (`IndexOutOfRangeException`). An indexer access, including on `Span<T>` or `List<T>`, is a call.
+  * Assignment of an element of an array whose element type is a reference type, since array covariance allows the array to have a more derived element type (`ArrayTypeMismatchException`).
+  * Explicit reference conversions and unboxing, including the implicit conversion to the iteration variable type of a `foreach` (`InvalidCastException`). The `as` and `is` operators do not throw.
+  * Explicit conversion from a nullable value type `T?` to `T` (`InvalidOperationException`).
+  * A `switch` expression that does not handle all values of its input (`SwitchExpressionException`, which derives from `InvalidOperationException`).
+  * Access to a static member, or creation of an instance, of a type that has a static constructor or static field initializers (`TypeInitializationException`).
+
+`NullReferenceException` is never reported by this rule: an `<exception cref="System.NullReferenceException">` tag is ignored, since almost any member access or invocation can throw it.
+
+Unsafe code is excluded from the list above: pointer operations, such as dereference, element access or arithmetic through a pointer, are treated as not throwing. Calls and `throw` statements or expressions in unsafe code are still taken into account.
+
+When checking private members recursively, any member already encountered is treated as not throwing. The limit on recursion is a depth of 64: when reaching this depth private members are not checked and are treated as if not throwing.
+
+Implementation note (informative): the maximum depth can be a property with an `internal` setter that only a test project can use, to set a lower limit that facilitates tests.
+
+When checking for a particular exception both its base types and its descendants match the search: the `<exception>` tag could document a larger case or a more specific case for the exception.
+
+For each case the diagnostic also checks that the exception can escape, according to the [Exception Escape](#exception-escape) rules of [CSV1001](#csv1001-method-may-throw-undocumented-exception): for example, a call to a non-private member inside a `try` block can only produce exceptions that are not caught, or that are rethrown.
+
+The `<inheritdoc>` tag is not resolved. Only explicit `<exception>` tags are checked by this rule. The `exception` attribute of `<precondition>` tags is not checked either.
+
+An `<exception cref="System.Exception">` tag is ignored: this rule does not check it, consistently with [CSV1001](#csv1001-method-may-throw-undocumented-exception) where it does not document any exception.
+
+Calls to a non-private member not found in the contract catalog prevent reporting this diagnostic. This is intended, to avoid false positives. The analysis can be refined in a future version.
+
+## New Tags Diagnostics
+
+These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>` and `<postcondition>`.
+
+When [CSV2004](#csv2004-invalid-condition-in-precondition) or [CSV2006](#csv2006-invalid-condition-in-postcondition) detects an error, there will be additional error messages (still unspecified) to help the user pinpoint the exact error. These messages, when specified and implemented, will be reported during the analysis as the condition text is parsed.
+
+### CSV2000: `Contract tag not supported on this member`
+
+This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, or any other member.
+
+When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
+
+````cs
+/// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on constructor 'RecordList', only on methods
+public RecordList(int count)
+````
+
+### CSV2001: `Malformed precondition`
+
+This diagnostic is reported in any `<precondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The required attributes are `condition` and `exception`, and no other attribute is allowed.
+
+When this diagnostic is reported for a tag, [CSV2002](#csv2002-exception-type-could-not-be-resolved), [CSV2003](#csv2003-invalid-exception-type) and [CSV2004](#csv2004-invalid-condition-in-precondition) are not reported for that tag.
+
+````cs
+/// <precondition exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition is missing the 'condition' attribute
+/// <precondition condition="x is not null">x must not be null.</precondition> // CSV2001: Precondition is missing the 'exception' attribute
+/// <precondition condtion="x is not null" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition has an unknown 'condtion' attribute
+````
+
+In the last example, the `condition` attribute is also missing, but only the first problem is reported.
+
+### CSV2002: `Exception type could not be resolved`
+
+This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value could not be resolved as a type.
+
+````cs
+/// <precondition condition="x is not null" exception="SomeException">x must not be null.</precondition> // CSV2002: Precondition exception type 'SomeException' could not be resolved
+````
+
+### CSV2003: `Invalid exception type`
+
+This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it.
+
+````cs
+/// <precondition condition="x is not null" exception="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
+````
+
+It is also reported when the type is less accessible than the method, taking the accessibility of containing types into account, since a client of the method could not see or catch the exception.
+
+````cs
+internal class InvalidCountException : ArgumentException { ... }
+
+/// <precondition condition="count >= 0" exception="InvalidCountException">The count must not be negative.</precondition> // CSV2003: Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'
+public static void ReadRecords(int count)
+````
+
+### CSV2004: `Invalid condition in precondition`
+
+This diagnostic is reported for any `<precondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section.
+
+````cs
+/// <precondition condition="x is whatever" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2004: Precondition 'x is whatever' is not a valid condition
+/// <precondition condition="count++ > 0" exception="System.ArgumentOutOfRangeException">The count must be positive.</precondition> // CSV2004: Precondition 'count++ > 0' is not a valid condition
+````
+
+### CSV2005: `Malformed postcondition`
+
+This diagnostic is reported in any `<postcondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The only required attribute is `condition`, and no other attribute is allowed.
+
+When this diagnostic is reported for a tag, [CSV2006](#csv2006-invalid-condition-in-postcondition) is not reported for that tag.
+
+````cs
+/// <postcondition>The result is not negative.</postcondition> // CSV2005: Postcondition is missing the 'condition' attribute
+/// <postcondition condition="result >= 0" exception="System.ArgumentException">The result is not negative.</postcondition> // CSV2005: Postcondition has an unknown 'exception' attribute
+````
+
+### CSV2006: `Invalid condition in postcondition`
+
+This diagnostic is reported for any `<postcondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section.
+
+````cs
+/// <postcondition condition="result is whatever">result must not be null.</postcondition> // CSV2006: Postcondition 'result is whatever' is not a valid condition
+````
+
+Postconditions can use the name `result` for the return value, and are treated slightly differently than preconditions, hence the separate diagnostic.
+
+### CSV2007: `Description should end with a period`
+
+This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional.
+
+````cs
+/// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
+````
+
+### Malformed Contract Tags
+
+A `<precondition>` or `<postcondition>` tag is malformed if one of its required attributes is missing, or if it has an attribute that is not allowed. The required and allowed attributes are stated by [CSV2001](#csv2001-malformed-precondition) for `<precondition>`, and by [CSV2005](#csv2005-malformed-postcondition) for `<postcondition>`.
+
+Only the first problem found in a tag is reported:
++ The attributes of the tag are examined in source order, and the first one that is not allowed is reported.
++ Otherwise, the first missing attribute is reported, in the order `condition`, then `exception`.
+
+An attribute that is present but empty is not missing: for example, an empty `condition` attribute, such as the one left by the [CSV1000](#csv1000-tag-exception-is-obsolete) code fix, is reported by [CSV2004](#csv2004-invalid-condition-in-precondition) in a precondition, or by [CSV2006](#csv2006-invalid-condition-in-postcondition) in a postcondition.
+
+A duplicate attribute is not reported as malformed: the compiler already reports it as badly formed XML (CS1570) when `GenerateDocumentationFile` is set to `true`. Other diagnostics use the first occurrence of a duplicate attribute and ignore the others.
+
+### Condition Validity
+
+Let's call `M` the method having the `<precondition>` or `<postcondition>` tag with the `condition` attribute to check, `expr` the string value of `condition`, and `C` the type that contains `M`.
+
+A condition is evaluated by the client of `M`, outside of `M`: before the call for a precondition, so that the client can verify it is true before calling `M`, and after the call for a postcondition. It must therefore be an expression that any client of `M` can execute, once each parameter of `M` is replaced by the corresponding argument, and each member of `C` used without qualification is replaced by a member access on the instance or type the client uses (`instance.Member` or `C.Member`).
+
+To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of `M`. This position is only a way to resolve names: the client uses the symbols found, not the text of `expr`, so the `using` directives of the client do not matter. Being inside `M` gives access to more than a client has, and rules 3 to 6 below remove that access.
+
+The condition is valid if all of the following rules hold:
+1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `imply` are accepted only with the C#V compiler.
+2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration), it is bound as if `M` had an empty body.
+3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account.
+4. In a precondition, `expr` does not reference an `out` parameter of `M`, since it is not assigned when `M` is called.
+5. `expr` does not use `base`, since a client cannot make a non-virtual call to a member of a base type.
+6. `expr` accesses an instance member that is `protected`, `protected internal` or `private protected` only through `this`, explicitly or implicitly. A client of such a member is a derived type, which can access it only through an instance of its own type: replacing `this` with that instance is valid, but an access through any other expression, such as a parameter of type `C`, is not.
+7. The type of `expr` is implicitly convertible to `bool`.
+8. `expr` has no side effects in its syntax: it contains no assignment or compound assignment, no `++` or `--`, no `await`, no `out` or `ref` argument, no `throw` expression and no `stackalloc`. Calls to methods and properties are allowed, but whether they have side effects is not checked.
+
+When binding, names are resolved as they would be in the body of `M`:
++ Parameters of `M` take precedence over members of `C` with the same name.
++ Members of `C` include inherited members, and calls go through regular overload resolution, so methods, indexers, generic methods and extension methods can be used.
++ Type parameters of `M` and `C`, types of the namespace of `C` and its containing namespaces, and types imported by the `using` directives visible to `M` are available.
++ If `M` is static, instance members of `C` and `this` are not available.
+
+Only errors make a condition invalid. Warnings, such as nullable warnings, are ignored.
+
+The name `result` is available in postconditions only, and only if `M` returns something other than `void`, `Task` or `ValueTask`. It represents the return value of `M`, and its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`. If a parameter of `M`, or a member of `C` that is at least as accessible as `M`, is called `result`, that parameter or member takes precedence and the return value cannot be referenced.
+
+Implementation note (informative): with Roslyn, `expr` can be parsed with `SyntaxFactory.ParseExpression` and bound with `SemanticModel.TryGetSpeculativeSemanticModel` at the position of the body of `M`. For postconditions, `result` can be provided by binding the block `{ T result = default; bool temp = expr; }` instead, where `T` is the type defined above and `temp` is an identifier that doesn't collide with any name visible to `M`. The speculative position is used for name lookup only. Rules 3 to 6 are then checked on the symbols found in the bound expression, and rule 8 on its operations.
+
+## Features That Will Be Added In The Future
+
+### Code Contract Diagnostics
+
+During compilation the C# code is converted to Dafny, and we run the Dafny compiler to detect errors. These errors are then saved in some intermediary file that the analyzer can read. We can then extract errors that are reported to the user, but these errors have been generated by the Dafny compiler and so can have pretty much any content.
+
+### CSV3000: `Code Contract Error`
+
+This diagnostic is reported for each error detected by the Dafny compiler. Error location and text yet undefined.
+
+The analyzer receives the file of Dafny errors as an `AdditionalFiles` item, and reads its content through `AnalyzerOptions.AdditionalFiles`, never with `System.IO`. This way the compiler and the IDE know the file is an input of the analysis, and run the analyzer again when it changes. The requirements are:
++ The `AdditionalFiles` item is declared explicitly, with a fixed path, even when the file does not exist yet, so that the IDE knows it from the start.
++ The diagnostic is reported from per-file actions (syntax tree or semantic model), not from a compilation-end action, so that it is refreshed during background analysis in the IDE and not only during a build or full solution analysis.
+
+[data-model-spec]: https://github.com/C-Sharp-V/DataModel/blob/master/Doc/DataModel-Specification.md
+[contract-catalog-spec]: https://github.com/C-Sharp-V/contractCatalog/blob/master/Doc/ContractCatalog-Specification.md
+[csharp-definition-annex-d]: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/documentation-comments

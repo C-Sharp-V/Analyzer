@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>netstandard2.0</TargetFrameworks>
+        <Platforms>x64</Platforms>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+        <PackageId>C-Sharp-V.Analyzer-Debug</PackageId>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release'">
+        <PackageId>C-Sharp-V.Analyzer</PackageId>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageVersion>1.0.0</PackageVersion>
+        <Authors>David Le Bansais</Authors>
+        <Company>C-Sharp-V</Company>
+        <Product />
+        <PackageProjectUrl>https://github.com/C-Sharp-V/Analyzer</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
+        <PackageIcon>package-icon.png</PackageIcon>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageReadmeFile>README-short.md</PackageReadmeFile>
+        <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+        <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
+        <Copyright>Copyright © 2026 David Le Bansais</Copyright>
+        <PackageTags>roslyn, analyzers</PackageTags>
+        <DevelopmentDependency>true</DevelopmentDependency>
+        <NoPackageAnalysis>true</NoPackageAnalysis>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToOutput</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Analyzers\Analyzers.csproj" />
+        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" />
+    </ItemGroup>
+
+    <Target Name="_AddAnalyzersToOutput">
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="package-icon.png" PackagePath="" />
+            <TfmSpecificPackageFile Include="README-short.md" PackagePath="" />
+        </ItemGroup>
+    </Target>
+
+</Project>

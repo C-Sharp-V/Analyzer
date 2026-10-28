@@ -1,0 +1,17 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Analyzers/Analyzers.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="CodeFixes/CodeFixes.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Package/Package.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Test/Analyzer.Test/Analyzer.Test.csproj">
+    <Platform Project="x64" />
+  </Project>
+</Solution>
