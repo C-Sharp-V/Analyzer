@@ -1,0 +1,67 @@
+namespace CSharpV.Analyzers;
+
+using System.Diagnostics;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+/// <summary>
+/// Represents a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag in a documentation comment.
+/// </summary>
+/// <param name="Name">The name of the tag in its start tag.</param>
+/// <param name="Attributes">The attributes of the tag.</param>
+/// <param name="Content">The content of the tag, empty if the tag is an empty element.</param>
+[DebuggerDisplay("{Name.LocalName.ValueText,nq}")]
+internal sealed record ContractTag(XmlNameSyntax Name, SyntaxList<XmlAttributeSyntax> Attributes, SyntaxList<XmlNodeSyntax> Content)
+{
+    /// <summary>
+    /// The name of the <c>&lt;precondition&gt;</c> tag.
+    /// </summary>
+    public const string PreconditionName = "precondition";
+
+    /// <summary>
+    /// The name of the <c>&lt;postcondition&gt;</c> tag.
+    /// </summary>
+    public const string PostconditionName = "postcondition";
+
+    /// <summary>
+    /// The name of the <c>condition</c> attribute.
+    /// </summary>
+    public const string ConditionAttributeName = "condition";
+
+    /// <summary>
+    /// The name of the <c>exception</c> attribute.
+    /// </summary>
+    public const string ExceptionAttributeName = "exception";
+
+    /// <summary>
+    /// Gets a value indicating whether the tag is a <c>&lt;precondition&gt;</c> tag.
+    /// </summary>
+    public bool IsPrecondition => Name.LocalName.ValueText == PreconditionName;
+
+    /// <summary>
+    /// Gets the name of the tag as it begins a diagnostic message.
+    /// </summary>
+    public string DisplayName => IsPrecondition ? "Precondition" : "Postcondition";
+
+    /// <summary>
+    /// Gets the names of the attributes that the tag requires, which are also the only ones it allows.
+    /// </summary>
+    public string[] RequiredAttributeNames => IsPrecondition ? [ConditionAttributeName, ExceptionAttributeName] : [ConditionAttributeName];
+
+    /// <summary>
+    /// Finds the first attribute with a name and no prefix.
+    /// </summary>
+    /// <param name="name">The name of the attribute.</param>
+    /// <returns>The first attribute found, or <see langword="null"/> if there is none.</returns>
+    public XmlAttributeSyntax? FindAttribute(string name)
+        => Attributes.FirstOrDefault(attribute => attribute.Name.Prefix is null && attribute.Name.LocalName.ValueText == name);
+
+    /// <summary>
+    /// Gets the value of an attribute, with entities replaced by the characters they stand for.
+    /// </summary>
+    /// <param name="attribute">The attribute.</param>
+    /// <returns>The value of the attribute.</returns>
+    public static string GetValue(XmlTextAttributeSyntax attribute)
+        => string.Concat(attribute.TextTokens.Select(token => token.ValueText));
+}

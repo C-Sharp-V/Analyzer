@@ -1,0 +1,146 @@
+namespace CSharpV.Analyzers;
+
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+/// <summary>
+/// Reports invalid conditions in contract tags (CSV2004 and CSV2006).
+/// </summary>
+public sealed partial class ContractTagAnalyzer
+{
+    private const string ResultName = "result";
+    private const string ConditionVariableName = "CSharpV_Condition";
+    private const string TaskName = "System.Threading.Tasks.Task";
+    private const string ValueTaskName = "System.Threading.Tasks.ValueTask";
+
+    private static void AddCondition(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag, List<ContractCondition> conditionList)
+    {
+        if (tag.FindAttribute(ContractTag.ConditionAttributeName) is not XmlTextAttributeSyntax Attribute)
+            return;
+
+        string Text = ContractTag.GetValue(Attribute);
+        ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: method.SyntaxTree.Options, consumeFullText: true);
+        ContractCondition Condition = new(method, Attribute, Text, Expression, IsPostcondition: !tag.IsPrecondition);
+
+        if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+            ReportInvalidCondition(context, Condition);
+        else
+            conditionList.Add(Condition);
+    }
+
+    private static void ReportInvalidCondition(SemanticModelAnalysisContext context, ContractCondition condition)
+    {
+        DiagnosticDescriptor Descriptor = condition.IsPostcondition ? Descriptors.InvalidPostconditionCondition : Descriptors.InvalidPreconditionCondition;
+        context.ReportDiagnostic(Diagnostic.Create(Descriptor, condition.Attribute.GetLocation(), condition.Text));
+    }
+
+    private static void ValidateConditions(SemanticModelAnalysisContext context, List<ContractCondition> conditionList)
+    {
+        if (conditionList.Count == 0)
+            return;
+
+        SemanticModel BoundModel = BindConditions(context.SemanticModel, conditionList, context.CancellationToken);
+        SyntaxNode BoundRoot = BoundModel.SyntaxTree.GetRoot(context.CancellationToken);
+
+        foreach (ContractCondition Condition in conditionList)
+        {
+            if (BoundRoot.GetAnnotatedNodes(Condition.Annotation).FirstOrDefault() is ExpressionSyntax BoundExpression &&
+                !IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken))
+            {
+                ReportInvalidCondition(context, Condition);
+            }
+        }
+    }
+
+    private static SemanticModel BindConditions(SemanticModel model, List<ContractCondition> conditionList, CancellationToken cancellationToken)
+    {
+        Dictionary<MethodDeclarationSyntax, BlockSyntax> BodyTable = [];
+
+        foreach (IGrouping<MethodDeclarationSyntax, ContractCondition> Group in conditionList.GroupBy(condition => condition.Method))
+            BodyTable.Add(Group.Key, CreateConditionBody(model, Group.Key, Group, cancellationToken));
+
+        SyntaxTree Tree = model.SyntaxTree;
+        SyntaxNode BoundRoot = Tree.GetRoot(cancellationToken).ReplaceNodes(BodyTable.Keys, (original, _) => ReplaceBody(original, BodyTable[original]));
+        SyntaxTree BoundTree = Tree.WithRootAndOptions(BoundRoot, Tree.Options);
+        Compilation BoundCompilation = model.Compilation.ReplaceSyntaxTree(Tree, BoundTree);
+
+        return GetSemanticModel(BoundCompilation, BoundTree);
+    }
+
+#pragma warning disable RS1030 // Do not invoke Compilation.GetSemanticModel() method within a diagnostic analyzer: a speculative semantic model reports no binding error, so the conditions are bound in a copy of the tree with its own semantic model.
+    private static SemanticModel GetSemanticModel(Compilation compilation, SyntaxTree tree)
+        => compilation.GetSemanticModel(tree);
+#pragma warning restore RS1030
+
+    private static MethodDeclarationSyntax ReplaceBody(MethodDeclarationSyntax method, BlockSyntax body)
+    {
+        // A method without a body is bound as if it had one, so the modifiers that forbid a body are removed.
+        SyntaxTokenList ModifierList = SyntaxFactory.TokenList(method.Modifiers.Where(modifier => !modifier.IsKind(SyntaxKind.AbstractKeyword) && !modifier.IsKind(SyntaxKind.ExternKeyword)));
+
+        return method.WithModifiers(ModifierList).WithBody(body).WithExpressionBody(null).WithSemicolonToken(default);
+    }
+
+    private static BlockSyntax CreateConditionBody(SemanticModel model, MethodDeclarationSyntax method, IEnumerable<ContractCondition> conditions, CancellationToken cancellationToken)
+    {
+        TypeSyntax? ResultType = model.GetDeclaredSymbol(method, cancellationToken) is IMethodSymbol MethodSymbol
+            ? GetResultType(model, method, MethodSymbol)
+            : null;
+
+        return SyntaxFactory.Block(conditions.Select(condition => CreateConditionBlock(condition, condition.IsPostcondition ? ResultType : null)));
+    }
+
+    private static BlockSyntax CreateConditionBlock(ContractCondition condition, TypeSyntax? resultType)
+    {
+        List<StatementSyntax> StatementList = [];
+
+        if (resultType is not null)
+            StatementList.Add(CreateLocalDeclaration(resultType, ResultName, SyntaxFactory.PostfixUnaryExpression(SyntaxKind.SuppressNullableWarningExpression, SyntaxFactory.LiteralExpression(SyntaxKind.DefaultLiteralExpression))));
+
+        TypeSyntax BoolType = SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.BoolKeyword));
+        StatementList.Add(CreateLocalDeclaration(BoolType, ConditionVariableName, condition.Expression.WithAdditionalAnnotations(condition.Annotation)));
+
+        return SyntaxFactory.Block(StatementList);
+    }
+
+    private static LocalDeclarationStatementSyntax CreateLocalDeclaration(TypeSyntax type, string name, ExpressionSyntax value)
+    {
+        VariableDeclaratorSyntax Declarator = SyntaxFactory.VariableDeclarator(SyntaxFactory.Identifier(name)).WithInitializer(SyntaxFactory.EqualsValueClause(value));
+
+        return SyntaxFactory.LocalDeclarationStatement(SyntaxFactory.VariableDeclaration(type, SyntaxFactory.SingletonSeparatedList(Declarator))).NormalizeWhitespace();
+    }
+
+    private static TypeSyntax? GetResultType(SemanticModel model, MethodDeclarationSyntax method, IMethodSymbol methodSymbol)
+    {
+        // A parameter or a member called result takes precedence over the return value.
+        bool IsResultNameTaken = methodSymbol.Parameters.Any(parameter => parameter.Name == ResultName) ||
+                                 model.LookupSymbols(method.ParameterList.SpanStart, name: ResultName).Any(symbol => AccessibilityHelper.IsAtLeastAsAccessible(symbol, methodSymbol));
+
+        return IsResultNameTaken || GetReturnValueType(model.Compilation, methodSymbol) is not ITypeSymbol ReturnValueType
+            ? null
+            : SyntaxFactory.ParseTypeName(ReturnValueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+    }
+
+    private static ITypeSymbol? GetReturnValueType(Compilation compilation, IMethodSymbol method)
+    {
+        ITypeSymbol ReturnType = method.ReturnType;
+
+        bool HasNoReturnValue = method.ReturnsVoid || IsType(compilation, ReturnType, TaskName) || IsType(compilation, ReturnType, ValueTaskName);
+
+        return HasNoReturnValue
+            ? null
+            : ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } NamedType && IsGenericTask(compilation, NamedType.OriginalDefinition)
+            ? NamedType.TypeArguments[0]
+            : ReturnType;
+    }
+
+    private static bool IsGenericTask(Compilation compilation, ITypeSymbol type)
+        => IsType(compilation, type, $"{TaskName}`1") || IsType(compilation, type, $"{ValueTaskName}`1");
+
+    private static bool IsType(Compilation compilation, ITypeSymbol type, string metadataName)
+        => compilation.GetTypeByMetadataName(metadataName) is INamedTypeSymbol KnownType && SymbolEqualityComparer.Default.Equals(type, KnownType);
+}

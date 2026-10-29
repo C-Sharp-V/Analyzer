@@ -132,4 +132,150 @@ internal sealed class InvalidPreconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsInvalidExpressionOnAbstractMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public abstract class Checks
+            {
+                /// <precondition {|#0:condition="x is whatever"|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                public abstract void Check(string x);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'x is whatever' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresValidConditionOnInterfaceMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public interface IRecords
+            {
+                int Limit { get; }
+
+                /// <precondition condition="count <= Limit" exception="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
+                void ReadRecords(int count);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresValidConditionOnPartialMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public partial class Records
+            {
+                /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                public partial void ReadRecords(int count);
+            }
+
+            public partial class Records
+            {
+                public partial void ReadRecords(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsOutParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Records
+            {
+                /// <precondition {|#0:condition="count >= 0"|} exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                public static void ReadRecords(out int count)
+                {
+                    count = 0;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'count >= 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsBase()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <precondition {|#0:condition="base.Equals(other)"|} exception="System.ArgumentException">The records must be equal.</precondition>
+                public void Compare(object other)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'base.Equals(other)' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsProtectedMemberThroughParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                protected int Limit { get; }
+
+                /// <precondition {|#0:condition="other.Limit > 0"|} exception="System.ArgumentException">The limit must be positive.</precondition>
+                protected void Compare(Records other)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'other.Limit > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresProtectedMemberThroughThis()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                protected int Limit { get; }
+
+                /// <precondition condition="count <= Limit" exception="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
+                protected void ReadRecords(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

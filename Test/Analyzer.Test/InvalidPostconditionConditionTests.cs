@@ -84,4 +84,39 @@ internal sealed class InvalidPostconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestIgnoresOutParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Records
+            {
+                /// <postcondition condition="count >= 0">The count is not negative.</postcondition>
+                public static void ReadRecords(out int count)
+                {
+                    count = 0;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresParameterNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="result.Length > 0">The text is not empty.</postcondition>
+                public static int Parse(string result) => result.Length;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

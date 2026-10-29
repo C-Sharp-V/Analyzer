@@ -21,6 +21,8 @@ The analyzer operates at three levels:
 
 The analyzer is a regular Roslyn analyzer, with an assembly to analyze the code, and another to provide code fixes.
 
+The analyzer requires the project to set `GenerateDocumentationFile` to `true`. All diagnostics examine documentation comments, which the compiler parses as XML only when this property is set. Otherwise, the compiler treats them as regular comments, and the analyzer reports nothing.
+
 To be able to run diagnostics, the analyzer requires code contract files, available in the [Contract Catalog][contract-catalog-spec] package. The content of these files is embedded in the catalog assembly, so that no access to file is necessary.
 
 The compiler loads the dependencies of an analyzer only from the files passed to it as analyzers, never from the dependencies of the analyzer package or from the references of the project. The analyzer package therefore bundles, in its `analyzers/dotnet/cs` folder, the catalog assemblies and their dependencies: `CSharpV.ContractCatalog`, `CSharpV.ContractCatalog.ReaderWriter`, `CSharpV.DataModel`, `CSharpV.DataModelExtensions` and `Microsoft.Bcl.HashCode`. Assemblies provided by the compiler, such as `System.Collections.Immutable` and `System.Text.Json`, are not bundled.
@@ -418,7 +420,13 @@ Only errors make a condition invalid. Warnings, such as nullable warnings, are i
 
 The name `result` is available in postconditions only, and only if `M` returns something other than `void`, `Task` or `ValueTask`. It represents the return value of `M`, and its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`. If a parameter of `M`, or a member of `C` that is at least as accessible as `M`, is called `result`, that parameter or member takes precedence and the return value cannot be referenced.
 
-Implementation note (informative): with Roslyn, `expr` can be parsed with `SyntaxFactory.ParseExpression` and bound with `SemanticModel.TryGetSpeculativeSemanticModel` at the position of the body of `M`. For postconditions, `result` can be provided by binding the block `{ T result = default; bool temp = expr; }` instead, where `T` is the type defined above and `temp` is an identifier that doesn't collide with any name visible to `M`. The speculative position is used for name lookup only. Rules 3 to 6 are then checked on the symbols found in the bound expression, and rule 8 on its operations.
+Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
++ The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T result = default!; bool temp = expr; }` for a postcondition, where `T` is the type defined above and `temp` is an identifier that doesn't collide with any name visible to `M`. The declaration of `result` is left out when the return value cannot be referenced, as described above.
++ A method without a body is given one, and its `abstract` or `extern` modifier is removed.
++ The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 7. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
++ Rules 3 to 6 are then checked on the symbols and operations of the bound expression, and rule 8 on its syntax.
+
+The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
 
 ## Features That Will Be Added In The Future
 
