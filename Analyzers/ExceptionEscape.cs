@@ -1,0 +1,68 @@
+namespace CSharpV.Analyzers;
+
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+/// <summary>
+/// Decides whether an exception thrown at some point of a method can escape the method, according to the Exception Escape rules.
+/// </summary>
+internal static class ExceptionEscape
+{
+    /// <summary>
+    /// Checks whether an exception thrown at some point can escape the function that contains it.
+    /// </summary>
+    /// <param name="models">The provider of semantic models.</param>
+    /// <param name="point">The point where the exception is thrown.</param>
+    /// <param name="exceptionType">The type of the exception.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> if no <c>catch</c> clause stops the exception; otherwise, <see langword="false"/>.</returns>
+    public static bool CanEscape(SemanticModelProvider models, SyntaxNode point, ITypeSymbol exceptionType, CancellationToken cancellationToken)
+    {
+        SemanticModel Model = models.GetModel(point.SyntaxTree);
+
+        // Only the clauses of a try statement whose try block contains the point are considered.
+        for (SyntaxNode Current = point; Current.Parent is SyntaxNode Parent && !IsFunctionBoundary(Parent); Current = Parent)
+            if (Parent is TryStatementSyntax Try && Current == Try.Block && IsStopped(Model, Try, exceptionType, cancellationToken))
+                return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks whether a node is the boundary of a function, beyond which a catch clause cannot stop an exception.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if the node is a member, a local function or an anonymous function; otherwise, <see langword="false"/>.</returns>
+    public static bool IsFunctionBoundary(SyntaxNode node)
+        => node is MemberDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax;
+
+    private static bool IsStopped(SemanticModel model, TryStatementSyntax tryStatement, ITypeSymbol exceptionType, CancellationToken cancellationToken)
+    {
+        // The first clause that catches the exception handles it, unless it rethrows it.
+        foreach (CatchClauseSyntax Catch in tryStatement.Catches)
+            if (Catches(model, Catch, exceptionType, cancellationToken))
+                return !Rethrows(model, Catch);
+
+        return false;
+    }
+
+    // A clause with a filter, or that declares a type derived from the exception type, catches only some exceptions.
+    private static bool Catches(SemanticModel model, CatchClauseSyntax catchClause, ITypeSymbol exceptionType, CancellationToken cancellationToken)
+        => catchClause.Filter is null &&
+           (catchClause.Declaration is null ||
+            (model.GetTypeInfo(catchClause.Declaration.Type, cancellationToken).Type is ITypeSymbol CaughtType && TypeHelper.IsOrDerivesFrom(exceptionType, CaughtType)));
+
+    private static bool Rethrows(SemanticModel model, CatchClauseSyntax catchClause)
+        => catchClause.Block.DescendantNodes(node => !IsFunctionBoundary(node))
+                            .OfType<ThrowStatementSyntax>()
+                            .Any(statement => IsRethrow(catchClause, statement) && model.AnalyzeControlFlow(statement).StartPointIsReachable);
+
+    private static bool IsRethrow(CatchClauseSyntax catchClause, ThrowStatementSyntax statement)
+        => statement.Expression is null ||
+           (statement.Expression is IdentifierNameSyntax Name &&
+            catchClause.Declaration is CatchDeclarationSyntax Declaration &&
+            Declaration.Identifier.ValueText.Length > 0 &&
+            Name.Identifier.ValueText == Declaration.Identifier.ValueText);
+}

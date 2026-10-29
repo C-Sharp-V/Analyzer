@@ -1,0 +1,132 @@
+namespace CSharpV.Analyzers;
+
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+/// <summary>
+/// Finds the members that an operation calls, explicitly or implicitly.
+/// </summary>
+internal sealed partial class ThrowSearch
+{
+    private const string LockTypeName = "System.Threading.Lock";
+
+    // A null method is a call with no known target, such as a delegate invocation.
+    private IEnumerable<IMethodSymbol?> GetCalledMethods(IOperation operation) => operation switch
+    {
+        IInvocationOperation Invocation => [Invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? null : Invocation.TargetMethod],
+        IObjectCreationOperation Creation => OfMethods(Creation.Constructor),
+        ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
+        IPropertyReferenceOperation Property => OfMethods(Property.Property.GetMethod, Property.Property.SetMethod),
+        IEventAssignmentOperation { EventReference: IEventReferenceOperation Reference } Assignment => OfMethods(Assignment.Adds ? Reference.Event.AddMethod : Reference.Event.RemoveMethod),
+        IBinaryOperation Binary => OfMethods(Binary.OperatorMethod),
+        IUnaryOperation Unary => OfMethods(Unary.OperatorMethod),
+        IIncrementOrDecrementOperation Increment => OfMethods(Increment.OperatorMethod),
+        ICompoundAssignmentOperation Compound => OfMethods(Compound.OperatorMethod),
+        IConversionOperation Conversion => OfMethods(Conversion.OperatorMethod),
+        IForEachLoopOperation Loop => GetForEachMethods(Loop),
+        IUsingOperation Using => GetDisposeMethods(Using.Resources),
+        IUsingDeclarationOperation UsingDeclaration => GetDisposeMethods(UsingDeclaration.DeclarationGroup),
+        IAwaitOperation Await => GetAwaitMethods(Await),
+        ILockOperation Lock => GetLockMethods(Lock),
+        IDeconstructionAssignmentOperation Deconstruction => GetDeconstructionMethods(Deconstruction),
+        IRecursivePatternOperation Pattern => OfMethods(Pattern.DeconstructSymbol as IMethodSymbol),
+        IWithOperation With => OfMethods(With.CloneMethod),
+        IImplicitIndexerReferenceOperation Indexer => GetImplicitIndexerMethods(Indexer),
+        ICollectionExpressionOperation Collection => OfMethods(Collection.ConstructMethod),
+        _ => [],
+    };
+
+    private static IEnumerable<IMethodSymbol?> OfMethods(params IMethodSymbol?[] methods)
+        => methods.Where(method => method is not null);
+
+    private IEnumerable<IMethodSymbol?> GetForEachMethods(IForEachLoopOperation loop)
+    {
+        if (loop.Syntax is not CommonForEachStatementSyntax Statement)
+            return [null];
+
+        ForEachStatementInfo Info = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement);
+
+        return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod);
+    }
+
+    private IEnumerable<IMethodSymbol?> GetDisposeMethods(IOperation resources)
+        => resources is IVariableDeclarationGroupOperation Group
+            ? Group.Declarations.SelectMany(declaration => declaration.Declarators).Select(declarator => GetDisposeMethod(declarator.Symbol.Type))
+            : [resources.Type is ITypeSymbol Type ? GetDisposeMethod(Type) : null];
+
+    // The Dispose method of a type that cannot be found is a call with no known target.
+    private IMethodSymbol? GetDisposeMethod(ITypeSymbol type)
+    {
+        foreach (INamedTypeSymbol? Interface in new[] { types.Disposable, types.AsyncDisposable })
+        {
+            if (Interface?.GetMembers().OfType<IMethodSymbol>().FirstOrDefault() is not IMethodSymbol InterfaceMethod)
+                continue;
+
+            if (SymbolEqualityComparer.Default.Equals(type, Interface))
+                return InterfaceMethod;
+
+            if (type.FindImplementationForInterfaceMember(InterfaceMethod) is IMethodSymbol Implementation)
+                return Implementation;
+        }
+
+        return type.GetMembers("Dispose").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0);
+    }
+
+    private IEnumerable<IMethodSymbol?> GetAwaitMethods(IAwaitOperation operation)
+    {
+        if (operation.Syntax is not AwaitExpressionSyntax Expression)
+            return [null];
+
+        AwaitExpressionInfo Info = models.GetModel(Expression.SyntaxTree).GetAwaitExpressionInfo(Expression);
+
+        return OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
+    }
+
+    private IEnumerable<IMethodSymbol?> GetLockMethods(ILockOperation operation)
+    {
+        // Locking on a System.Threading.Lock enters a scope and disposes it, any other lock uses Monitor.
+        if (operation.LockedValue.Type is INamedTypeSymbol LockType && LockType.ToDisplayString() == LockTypeName)
+        {
+            IMethodSymbol? EnterScope = LockType.GetMembers("EnterScope").OfType<IMethodSymbol>().FirstOrDefault();
+            return OfMethods(EnterScope, EnterScope is null ? null : GetDisposeMethod(EnterScope.ReturnType));
+        }
+
+        return types.Monitor?.GetMembers().OfType<IMethodSymbol>().Where(method => method.Name is "Enter" or "Exit") ?? [null];
+    }
+
+    private List<IMethodSymbol?> GetDeconstructionMethods(IDeconstructionAssignmentOperation operation)
+    {
+        if (operation.Syntax is not AssignmentExpressionSyntax Assignment)
+            return [null];
+
+        List<IMethodSymbol?> MethodList = [];
+        AddDeconstructionMethods(models.GetModel(Assignment.SyntaxTree).GetDeconstructionInfo(Assignment), MethodList);
+
+        return MethodList;
+    }
+
+    private static void AddDeconstructionMethods(DeconstructionInfo info, List<IMethodSymbol?> methodList)
+    {
+        if (info.Method is not null)
+            methodList.Add(info.Method);
+
+        foreach (DeconstructionInfo Nested in info.Nested)
+            AddDeconstructionMethods(Nested, methodList);
+    }
+
+    private static IEnumerable<IMethodSymbol?> GetImplicitIndexerMethods(IImplicitIndexerReferenceOperation operation)
+    {
+        IMethodSymbol? Length = (operation.LengthSymbol as IPropertySymbol)?.GetMethod;
+
+        return operation.IndexerSymbol switch
+        {
+            IPropertySymbol Indexer => OfMethods(Length, Indexer.GetMethod, Indexer.SetMethod),
+            IMethodSymbol Method => OfMethods(Length, Method),
+            _ => OfMethods(Length),
+        };
+    }
+}

@@ -54,5 +54,5 @@ public sealed partial class ContractTagAnalyzer
     // When the compilation doesn't know ArgumentException, the type cannot be checked and is not reported.
     private static bool DerivesFromArgumentException(Compilation compilation, INamedTypeSymbol type)
         => !ArgumentExceptionHelper.TryGetType(compilation, out INamedTypeSymbol? ArgumentException) ||
-           ArgumentExceptionHelper.IsOrDerivesFrom(type, ArgumentException);
+           TypeHelper.IsOrDerivesFrom(type, ArgumentException);
 }

@@ -1,0 +1,146 @@
+namespace CSharpV.Analyzers;
+
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+/// <summary>
+/// Represents the code that a documentation comment documents: a method, a constructor, a primary constructor, or nothing for a type without a primary constructor.
+/// </summary>
+/// <param name="Kind">The kind of code, as it begins a diagnostic message, such as <c>Method</c>.</param>
+/// <param name="Name">The name of the method, or of the type for a constructor or a type.</param>
+/// <param name="IsConstructor">Whether the code is the code of a constructor.</param>
+/// <param name="Roots">The syntax nodes that contain the code, such as the declaration of a method or the initializers of fields.</param>
+/// <param name="ImplicitBaseConstructor">The base constructor that the code calls implicitly, if any.</param>
+[DebuggerDisplay("{Kind,nq} {Name,nq}")]
+internal sealed record DocumentedCode(string Kind, string Name, bool IsConstructor, ImmutableArray<SyntaxNode> Roots, IMethodSymbol? ImplicitBaseConstructor)
+{
+    /// <summary>
+    /// Gets the documented code of a declaration.
+    /// </summary>
+    /// <param name="declaration">The declaration of a method, a constructor or a type.</param>
+    /// <param name="model">The semantic model of the declaration.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The documented code, or <see langword="null"/> if the declaration is not in scope, such as a static constructor or a method without a body.</returns>
+    public static DocumentedCode? Create(SyntaxNode declaration, SemanticModel model, CancellationToken cancellationToken) => declaration switch
+    {
+        MethodDeclarationSyntax Method => CreateForMethod(Method, model, cancellationToken),
+        ConstructorDeclarationSyntax Constructor => CreateForConstructor(Constructor, model, cancellationToken),
+        BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => CreateForType((MemberDeclarationSyntax)declaration, model, cancellationToken),
+        _ => null,
+    };
+
+    private static DocumentedCode? CreateForMethod(MethodDeclarationSyntax method, SemanticModel model, CancellationToken cancellationToken)
+    {
+        SyntaxNode? CodeDeclaration = method.Body is not null || method.ExpressionBody is not null
+            ? method
+            : GetPartialImplementation(method, model, cancellationToken);
+
+        return CodeDeclaration is null
+            ? null
+            : new DocumentedCode("Method", method.Identifier.ValueText, IsConstructor: false, [CodeDeclaration], ImplicitBaseConstructor: null);
+    }
+
+    // The documentation of a partial method is on its definition, and the code in its implementation.
+    private static MethodDeclarationSyntax? GetPartialImplementation(MethodDeclarationSyntax method, SemanticModel model, CancellationToken cancellationToken)
+        => model.GetDeclaredSymbol(method, cancellationToken) is IMethodSymbol { PartialImplementationPart: IMethodSymbol Implementation }
+            ? Implementation.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) as MethodDeclarationSyntax
+            : null;
+
+    private static DocumentedCode? CreateForConstructor(ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword) ||
+            model.GetDeclaredSymbol(constructor, cancellationToken) is not IMethodSymbol Symbol)
+        {
+            return null;
+        }
+
+        List<SyntaxNode> RootList = [constructor];
+        IMethodSymbol? ImplicitBaseConstructor = null;
+
+        // Field initializers run in every constructor that doesn't chain to another one of the same type.
+        if (constructor.Initializer is null || constructor.Initializer.IsKind(SyntaxKind.BaseConstructorInitializer))
+            RootList.AddRange(GetInstanceInitializers(Symbol.ContainingType, cancellationToken));
+
+        if (constructor.Initializer is null)
+            ImplicitBaseConstructor = GetImplicitBaseConstructor(Symbol.ContainingType);
+
+        return new DocumentedCode("Constructor", constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+    }
+
+    private static DocumentedCode? CreateForType(MemberDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol Type)
+            return null;
+
+        List<TypeDeclarationSyntax> PrimaryDeclarationList = GetPrimaryConstructorDeclarations(Type, cancellationToken);
+
+        if (PrimaryDeclarationList.Count == 0)
+            return new DocumentedCode(GetTypeKind(declaration), Type.Name, IsConstructor: false, [], ImplicitBaseConstructor: null);
+
+        List<SyntaxNode> RootList = [];
+        IMethodSymbol? ImplicitBaseConstructor = null;
+
+        if (PrimaryDeclarationList.SelectMany(primary => primary.BaseList?.Types ?? default).OfType<PrimaryConstructorBaseTypeSyntax>().FirstOrDefault() is PrimaryConstructorBaseTypeSyntax BaseCall)
+            RootList.Add(BaseCall);
+        else
+            ImplicitBaseConstructor = GetImplicitBaseConstructor(Type);
+
+        RootList.AddRange(GetInstanceInitializers(Type, cancellationToken));
+
+        return new DocumentedCode("Constructor", Type.Name, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+    }
+
+    private static List<TypeDeclarationSyntax> GetPrimaryConstructorDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
+        => [.. type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
+                                             .OfType<TypeDeclarationSyntax>()
+                                             .Where(declaration => declaration.ParameterList is not null)];
+
+    private static string GetTypeKind(MemberDeclarationSyntax declaration) => declaration switch
+    {
+        RecordDeclarationSyntax Record => Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? "Record struct" : "Record",
+        StructDeclarationSyntax => "Struct",
+        InterfaceDeclarationSyntax => "Interface",
+        EnumDeclarationSyntax => "Enum",
+        DelegateDeclarationSyntax => "Delegate",
+        _ => "Class",
+    };
+
+    private static IEnumerable<SyntaxNode> GetInstanceInitializers(INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        foreach (SyntaxReference Reference in type.DeclaringSyntaxReferences)
+        {
+            if (Reference.GetSyntax(cancellationToken) is not TypeDeclarationSyntax Declaration)
+                continue;
+
+            foreach (MemberDeclarationSyntax Member in Declaration.Members)
+            {
+                if (Member.Modifiers.Any(SyntaxKind.StaticKeyword) || Member.Modifiers.Any(SyntaxKind.ConstKeyword))
+                    continue;
+
+                if (Member is FieldDeclarationSyntax Field)
+                {
+                    foreach (VariableDeclaratorSyntax Variable in Field.Declaration.Variables)
+                        if (Variable.Initializer is not null)
+                            yield return Variable.Initializer;
+                }
+                else if (Member is PropertyDeclarationSyntax { Initializer: not null } Property)
+                {
+                    yield return Property.Initializer;
+                }
+            }
+        }
+    }
+
+    private static IMethodSymbol? GetImplicitBaseConstructor(INamedTypeSymbol type)
+    {
+        return type.TypeKind != TypeKind.Class || type.BaseType is not INamedTypeSymbol BaseType || BaseType.SpecialType == SpecialType.System_Object
+            ? null
+            : BaseType.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.All(parameter => parameter.IsOptional || parameter.IsParams));
+    }
+}

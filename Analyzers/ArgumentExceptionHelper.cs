@@ -24,19 +24,4 @@ internal static class ArgumentExceptionHelper
         argumentException = compilation.GetTypeByMetadataName(MetadataName);
         return argumentException is not null;
     }
-
-    /// <summary>
-    /// Checks whether a type is <see cref="System.ArgumentException"/> or derives from it.
-    /// </summary>
-    /// <param name="type">The type to check.</param>
-    /// <param name="argumentException">The <see cref="System.ArgumentException"/> type.</param>
-    /// <returns><see langword="true"/> if <paramref name="type"/> is or derives from <paramref name="argumentException"/>; otherwise, <see langword="false"/>.</returns>
-    public static bool IsOrDerivesFrom(ITypeSymbol type, INamedTypeSymbol argumentException)
-    {
-        for (ITypeSymbol? Current = type; Current is not null; Current = Current.BaseType)
-            if (SymbolEqualityComparer.Default.Equals(Current, argumentException))
-                return true;
-
-        return false;
-    }
 }

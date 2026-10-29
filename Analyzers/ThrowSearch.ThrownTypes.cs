@@ -1,0 +1,133 @@
+namespace CSharpV.Analyzers;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+/// <summary>
+/// Finds the exceptions that an operation can throw by itself, without calling a member.
+/// </summary>
+internal sealed partial class ThrowSearch
+{
+    private IEnumerable<ITypeSymbol> GetThrownTypes(IOperation operation)
+    {
+        IEnumerable<INamedTypeSymbol?> TypeList = operation switch
+        {
+            IBinaryOperation Binary => GetArithmeticExceptions(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.IsChecked, Binary.OperatorMethod),
+            ICompoundAssignmentOperation Compound => GetArithmeticExceptions(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.IsChecked, Compound.OperatorMethod),
+            IUnaryOperation Unary => Unary.IsChecked ? [types.Overflow] : [],
+            IIncrementOrDecrementOperation Increment => Increment.IsChecked || IsDecimal(Increment.Target.Type) ? [types.Overflow] : [],
+            IConversionOperation Conversion => GetConversionExceptions(Conversion),
+            IArrayCreationOperation Creation => Creation.DimensionSizes.Any(size => !size.ConstantValue.HasValue) ? [types.Overflow] : [],
+            IArrayElementReferenceOperation => [types.IndexOutOfRange],
+            ISimpleAssignmentOperation { Target: IArrayElementReferenceOperation { Type.IsReferenceType: true } } => [types.ArrayTypeMismatch],
+            IForEachLoopOperation Loop => GetForEachExceptions(Loop),
+            ISwitchExpressionOperation { IsExhaustive: false } => [types.SwitchExpression],
+            _ => [],
+        };
+
+        if (operation is IThrowOperation ThrowOperation && types.Exception is not null && ThrownType.Get(ThrowOperation, models, types.Exception) is ITypeSymbol Thrown)
+            yield return Thrown;
+
+        foreach (INamedTypeSymbol? Type in TypeList)
+            if (Type is not null)
+                yield return Type;
+
+        if (GetInitializedType(operation) is INamedTypeSymbol InitializedType && HasTypeInitializer(InitializedType) && types.TypeInitialization is not null)
+            yield return types.TypeInitialization;
+    }
+
+    private INamedTypeSymbol?[] GetArithmeticExceptions(BinaryOperatorKind kind, IOperation left, IOperation right, bool isChecked, IMethodSymbol? operatorMethod)
+    {
+        // A user-defined operator is a call, and pointer arithmetic is excluded.
+        if (operatorMethod is not null || left.Type is IPointerTypeSymbol || right.Type is IPointerTypeSymbol)
+            return [];
+
+        bool IsDivision = kind is BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder;
+        bool IsArithmetic = IsDivision || kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply;
+        ITypeSymbol? DivisorType = GetUnderlyingType(right.Type);
+        List<INamedTypeSymbol?> TypeList = [];
+
+        if (IsDivision && (IsIntegral(DivisorType) || IsDecimal(DivisorType)) && !IsConstant(right, value => value != 0))
+            TypeList.Add(types.DivideByZero);
+
+        bool IsMinValueDivision = IsDivision &&
+                                  DivisorType?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 &&
+                                  !IsConstant(right, value => value != -1);
+
+        if ((IsArithmetic && (isChecked || IsDecimal(DivisorType) || IsDecimal(GetUnderlyingType(left.Type)))) || IsMinValueDivision)
+            TypeList.Add(types.Overflow);
+
+        return [.. TypeList];
+    }
+
+    private INamedTypeSymbol?[] GetConversionExceptions(IConversionOperation operation)
+    {
+        // A user-defined conversion is a call.
+        if (operation.OperatorMethod is not null || operation.IsImplicit)
+            return [];
+
+        Conversion Conversion = operation.GetConversion();
+        List<INamedTypeSymbol?> TypeList = [];
+
+        if (operation.IsChecked || (Conversion.IsNumeric && (IsDecimal(operation.Type) || IsDecimal(operation.Operand.Type))))
+            TypeList.Add(types.Overflow);
+
+        if (Conversion.IsExplicit && (Conversion.IsReference || Conversion.IsUnboxing))
+            TypeList.Add(types.InvalidCast);
+
+        if (Conversion.IsExplicit && Conversion.IsNullable && IsNullableValueType(operation.Operand.Type) && !IsNullableValueType(operation.Type))
+            TypeList.Add(types.InvalidOperation);
+
+        return [.. TypeList];
+    }
+
+    private INamedTypeSymbol?[] GetForEachExceptions(IForEachLoopOperation loop)
+    {
+        if (loop.Syntax is not CommonForEachStatementSyntax Statement)
+            return [];
+
+        Conversion ElementConversion = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement).ElementConversion;
+
+        return ElementConversion.IsExplicit && (ElementConversion.IsReference || ElementConversion.IsUnboxing) ? [types.InvalidCast] : [];
+    }
+
+    private static INamedTypeSymbol? GetInitializedType(IOperation operation) => operation switch
+    {
+        IFieldReferenceOperation { Field.IsConst: true } => null,
+        IMemberReferenceOperation { Member.IsStatic: true } Reference => Reference.Member.ContainingType,
+        IInvocationOperation { TargetMethod.IsStatic: true } Invocation => Invocation.TargetMethod.ContainingType,
+        IObjectCreationOperation Creation => Creation.Type as INamedTypeSymbol,
+        _ => null,
+    };
+
+    private static bool HasTypeInitializer(INamedTypeSymbol type)
+        => type.StaticConstructors.Length > 0 ||
+           type.GetMembers().Any(member => member.IsStatic && member.DeclaringSyntaxReferences.Any(HasInitializer));
+
+    private static bool HasInitializer(SyntaxReference reference)
+        => (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null, Parent.Parent: FieldDeclarationSyntax Field } && !Field.Modifiers.Any(SyntaxKind.ConstKeyword)) ||
+           reference.GetSyntax() is PropertyDeclarationSyntax { Initializer: not null };
+
+    private static bool IsConstant(IOperation operation, Func<decimal, bool> predicate)
+        => operation.ConstantValue is { HasValue: true, Value: IConvertible Value } && predicate(Value.ToDecimal(CultureInfo.InvariantCulture));
+
+    private static ITypeSymbol? GetUnderlyingType(ITypeSymbol? type)
+        => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } Nullable ? Nullable.TypeArguments[0] : type;
+
+    private static bool IsNullableValueType(ITypeSymbol? type)
+        => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
+
+    private static bool IsDecimal(ITypeSymbol? type)
+        => GetUnderlyingType(type)?.SpecialType == SpecialType.System_Decimal;
+
+    private static bool IsIntegral(ITypeSymbol? type) => type?.SpecialType is
+        SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16 or
+        SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or
+        SpecialType.System_Char or SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
+}

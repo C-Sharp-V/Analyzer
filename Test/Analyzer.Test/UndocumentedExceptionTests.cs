@@ -230,4 +230,169 @@ internal sealed class UndocumentedExceptionTests
 
         await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsRethrownException()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            {|#0:throw new IOException("The file does not exist.");|}
+                    }
+                    catch (IOException)
+                    {
+                        throw;
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsExceptionCaughtWithFilter()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static bool Check(string path, bool isSilent)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            {|#0:throw new IOException("The file does not exist.");|}
+
+                        return true;
+                    }
+                    catch (IOException) when (isSilent)
+                    {
+                        return false;
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowInFieldInitializer()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            public class Reader
+            {
+                private readonly string Path = Environment.GetEnvironmentVariable("PATH") ?? {|#0:throw new InvalidOperationException("No path.")|};
+
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                public Reader()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowInPrimaryConstructor()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            /// <summary>Reads files.</summary>
+            /// <param name="path">The path of the file.</param>
+            public class Reader(string path)
+            {
+                /// <summary>Gets the path of the file.</summary>
+                public string Path { get; } = path ?? {|#0:throw new ArgumentNullException(nameof(path))|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'ArgumentNullException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresConstructorChainedToThis()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            public class Reader
+            {
+                private readonly string Path = Environment.GetEnvironmentVariable("PATH") ?? throw new InvalidOperationException("No path.");
+
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                /// <exception cref="InvalidOperationException">There is no path.</exception>
+                public Reader()
+                {
+                }
+
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                /// <param name="value">A value.</param>
+                public Reader(int value)
+                    : this()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresOutOfMemoryException()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            public static class Memory
+            {
+                /// <summary>Allocates memory.</summary>
+                public static void Allocate()
+                {
+                    throw new InsufficientMemoryException();
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
 }

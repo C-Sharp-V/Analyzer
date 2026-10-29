@@ -4,7 +4,6 @@ using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
@@ -13,16 +12,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    /// The name of the <c>&lt;exception&gt;</c> tag.
-    /// </summary>
-    public const string ExceptionTagName = "exception";
-
-    /// <summary>
-    /// The name of the <c>cref</c> attribute.
-    /// </summary>
-    public const string CrefAttributeName = "cref";
-
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptors.ObsoleteExceptionTag];
 
@@ -44,17 +33,8 @@ public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, INamedTypeSymbol argumentException)
     {
-        foreach (DocumentationTag Tag in DocumentationTag.GetTags(context.Node))
-        {
-            if (Tag.LocalName != ExceptionTagName ||
-                Tag.FindAttribute(CrefAttributeName) is not XmlCrefAttributeSyntax Attribute ||
-                context.SemanticModel.GetSymbolInfo(Attribute.Cref, context.CancellationToken).Symbol is not INamedTypeSymbol Type ||
-                !ArgumentExceptionHelper.IsOrDerivesFrom(Type, argumentException))
-            {
-                continue;
-            }
-
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.ObsoleteExceptionTag, Attribute.GetLocation(), Type.Name));
-        }
+        foreach (ExceptionTag Tag in ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken))
+            if (TypeHelper.IsOrDerivesFrom(Tag.Type, argumentException))
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.ObsoleteExceptionTag, Tag.Attribute.GetLocation(), Tag.Type.Name));
     }
 }

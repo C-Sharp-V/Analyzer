@@ -224,6 +224,8 @@ An exception of type `E` thrown at some point of a method can escape the method 
 
 This diagnostic is reported on the `cref` attribute of each `<exception>` tag that fails the check.
 
+It is not reported for a method without a body, such as an abstract method, a method of an interface without a default implementation, or an `extern` method: the exceptions it documents are thrown by implementations that the analyzer does not see. For a partial method, the code is the code of its implementation.
+
 ````cs
 /// <summary>Computes the sum of two values.</summary>
 /// <exception cref="System.IO.FileNotFoundException">The file does not exist.</exception> // CSV1002: Method 'Sum' documents 'FileNotFoundException', which it cannot throw
@@ -250,11 +252,11 @@ A local function or a lambda is treated as a `private` member. A delegate invoca
 
 It checks all `<exception>` documentation tags in a method and for each of them makes sure that one of these conditions holds true:
 + There is a call to a member that is not `private`. In this case:
-  * The analyzer uses the contract catalog to find the member contract. If the contract is found, and the exception is not listed in the list of documented exceptions, the analyzer assumes it cannot throw it.
-  * Otherwise, the member could throw the exception, and that's all we need to know.
+  * The analyzer uses the contract catalog to find the member contract. If the contract is found and its `NoThrow` member is `true`, the member can only throw the exceptions of its preconditions and those of its `Exceptions` member: if the exception is not one of them, the analyzer assumes the member cannot throw it. If the contract has an `InheritDoc` member, the analyzer follows it to the inherited contract.
+  * Otherwise, the member could throw the exception, and that's all we need to know. This includes a contract whose `NoThrow` member is `false`, since its list of exceptions is not necessarily exhaustive, as stated in the [Data Model][data-model-spec].
 + There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively).
 + The method contains a `throw` statement or expression, or other elements that can throw it:
-  * Division and remainder (`/`, `%`, `/=`, `%=`) with an integral or `decimal` divisor (`DivideByZeroException`). Floating-point division does not throw.
+  * Division and remainder (`/`, `%`, `/=`, `%=`) with an integral or `decimal` divisor (`DivideByZeroException`), unless the divisor is a constant other than zero. Floating-point division does not throw.
   * Arithmetic and explicit numeric conversions in a checked context: a `checked` expression or statement, or the whole project when `CheckForOverflowUnderflow` is set (`OverflowException`).
   * `decimal` arithmetic and explicit conversions to or from `decimal`, in any context (`OverflowException`).
   * Division and remainder of `int` or `long` by `-1`, in any context, since `int.MinValue / -1` and `long.MinValue / -1` overflow (`OverflowException`). Unless the divisor is a constant other than `-1`, any `int` or `long` division or remainder can throw it.
@@ -281,6 +283,8 @@ For each case the diagnostic also checks that the exception can escape, accordin
 The `<inheritdoc>` tag is not resolved. Only explicit `<exception>` tags are checked by this rule. The `exception` attribute of `<precondition>` tags is not checked either.
 
 An `<exception cref="System.Exception">` tag is ignored: this rule does not check it, consistently with [CSV1001](#csv1001-method-may-throw-undocumented-exception) where it does not document any exception.
+
+The contract of a member is looked up with the name and version of the referenced assembly that contains it, and the documentation comment ID of the member. If the catalog doesn't have contracts for that exact version of the assembly, the analyzer uses the closest lower version it has or, if there is none, the closest higher version.
 
 Calls to a non-private member not found in the contract catalog prevent reporting this diagnostic. This is intended, to avoid false positives. The analysis can be refined in a future version.
 
