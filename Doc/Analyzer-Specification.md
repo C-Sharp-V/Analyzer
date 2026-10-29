@@ -77,7 +77,7 @@ where
 
 `condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. This attribute is required.
 
-`exception="type"` is the name of a type. The given type must exist, must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method. The resolution rule for the type is the same as the `cref` attribute in the `<exception>` tag. This attribute is required.
+`exception="type"` is the name of a type. The given type must exist, must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method. The resolution rule for the type is the same as the `cref` attribute in the `<exception>` tag. In particular, the type arguments of a generic type can be written with braces, as in `InvalidValueException{T}`, or with escaped angle brackets, as in `InvalidValueException&lt;T&gt;`. This attribute is required.
 
 `description` is a description of the precondition and is optional.
 

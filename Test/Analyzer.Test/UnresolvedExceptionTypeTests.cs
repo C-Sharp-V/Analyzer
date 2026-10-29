@@ -51,4 +51,30 @@ internal sealed class UnresolvedExceptionTypeTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [TestCase("InvalidValueException{T}")]
+    [TestCase("InvalidValueException&lt;T&gt;")]
+    [TestCase("InvalidValueException{int}")]
+    public async Task TestIgnoresGenericType(string exceptionType)
+    {
+        string Source = $$"""
+            using System;
+
+            namespace Sample;
+
+            public class InvalidValueException<T> : ArgumentException
+            {
+            }
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" exception="{{exceptionType}}">x must not be null.</precondition>
+                public static void Check<T>(T x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
 }

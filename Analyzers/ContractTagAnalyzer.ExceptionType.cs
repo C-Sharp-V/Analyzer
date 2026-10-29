@@ -11,8 +11,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
-    private const string ArgumentExceptionName = "System.ArgumentException";
-
     private static void AnalyzeExceptionType(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag)
     {
         if (tag.FindAttribute(ContractTag.ExceptionAttributeName) is not XmlTextAttributeSyntax Attribute ||
@@ -35,7 +33,10 @@ public sealed partial class ContractTagAnalyzer
     private static bool TryResolveType(SemanticModel model, MethodDeclarationSyntax method, string typeName, [NotNullWhen(true)] out INamedTypeSymbol? type)
     {
         type = null;
-        TypeSyntax TypeSyntax = SyntaxFactory.ParseTypeName(typeName, options: method.SyntaxTree.Options, consumeFullText: true);
+
+        // As in a cref attribute, type arguments can be written with braces, which cannot appear in a type name otherwise.
+        string Name = typeName.Replace('{', '<').Replace('}', '>');
+        TypeSyntax TypeSyntax = SyntaxFactory.ParseTypeName(Name, options: method.SyntaxTree.Options, consumeFullText: true);
 
         if (TypeSyntax.ContainsDiagnostics)
             return false;
@@ -50,15 +51,8 @@ public sealed partial class ContractTagAnalyzer
         return true;
     }
 
+    // When the compilation doesn't know ArgumentException, the type cannot be checked and is not reported.
     private static bool DerivesFromArgumentException(Compilation compilation, INamedTypeSymbol type)
-    {
-        if (compilation.GetTypeByMetadataName(ArgumentExceptionName) is not INamedTypeSymbol ArgumentException)
-            return true;
-
-        for (INamedTypeSymbol? Current = type; Current is not null; Current = Current.BaseType)
-            if (SymbolEqualityComparer.Default.Equals(Current, ArgumentException))
-                return true;
-
-        return false;
-    }
+        => !ArgumentExceptionHelper.TryGetType(compilation, out INamedTypeSymbol? ArgumentException) ||
+           ArgumentExceptionHelper.IsOrDerivesFrom(type, ArgumentException);
 }

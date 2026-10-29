@@ -3,7 +3,7 @@ namespace CSharpV.Analyzers;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -86,32 +86,8 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
             AddCondition(context, method, tag, conditionList);
     }
 
-    private static List<ContractTag> GetContractTags(MemberDeclarationSyntax member)
-    {
-        List<ContractTag> TagList = [];
-
-        foreach (SyntaxTrivia Trivia in member.GetLeadingTrivia())
-            if (Trivia.GetStructure() is DocumentationCommentTriviaSyntax Comment)
-                foreach (XmlNodeSyntax Node in Comment.Content)
-                    if (TryGetContractTag(Node, out ContractTag? Tag))
-                        TagList.Add(Tag);
-
-        return TagList;
-    }
-
-    private static bool TryGetContractTag(XmlNodeSyntax node, [NotNullWhen(true)] out ContractTag? tag)
-    {
-        tag = node switch
-        {
-            XmlElementSyntax Element => new ContractTag(Element.StartTag.Name, Element.StartTag.Attributes, Element.Content),
-            XmlEmptyElementSyntax EmptyElement => new ContractTag(EmptyElement.Name, EmptyElement.Attributes, default),
-            _ => null,
-        };
-
-        if (tag is null || tag.Name.Prefix is not null)
-            return false;
-
-        string Name = tag.Name.LocalName.ValueText;
-        return Name is ContractTag.PreconditionName or ContractTag.PostconditionName;
-    }
+    private static IEnumerable<ContractTag> GetContractTags(MemberDeclarationSyntax member)
+        => DocumentationTag.GetTags(member)
+                           .Where(tag => tag.LocalName is ContractTag.PreconditionName or ContractTag.PostconditionName)
+                           .Select(tag => new ContractTag(tag));
 }

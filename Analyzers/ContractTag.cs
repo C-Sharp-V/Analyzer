@@ -8,11 +8,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <summary>
 /// Represents a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag in a documentation comment.
 /// </summary>
-/// <param name="Name">The name of the tag in its start tag.</param>
-/// <param name="Attributes">The attributes of the tag.</param>
-/// <param name="Content">The content of the tag, empty if the tag is an empty element.</param>
-[DebuggerDisplay("{Name.LocalName.ValueText,nq}")]
-internal sealed record ContractTag(XmlNameSyntax Name, SyntaxList<XmlAttributeSyntax> Attributes, SyntaxList<XmlNodeSyntax> Content)
+/// <param name="Tag">The documentation tag.</param>
+[DebuggerDisplay("{Tag.LocalName,nq}")]
+internal sealed record ContractTag(DocumentationTag Tag)
 {
     /// <summary>
     /// The name of the <c>&lt;precondition&gt;</c> tag.
@@ -35,9 +33,24 @@ internal sealed record ContractTag(XmlNameSyntax Name, SyntaxList<XmlAttributeSy
     public const string ExceptionAttributeName = "exception";
 
     /// <summary>
+    /// Gets the name of the tag in its start tag.
+    /// </summary>
+    public XmlNameSyntax Name => Tag.Name;
+
+    /// <summary>
+    /// Gets the attributes of the tag.
+    /// </summary>
+    public SyntaxList<XmlAttributeSyntax> Attributes => Tag.Attributes;
+
+    /// <summary>
+    /// Gets the content of the tag, empty if the tag is an empty element.
+    /// </summary>
+    public SyntaxList<XmlNodeSyntax> Content => Tag.Content;
+
+    /// <summary>
     /// Gets a value indicating whether the tag is a <c>&lt;precondition&gt;</c> tag.
     /// </summary>
-    public bool IsPrecondition => Name.LocalName.ValueText == PreconditionName;
+    public bool IsPrecondition => Tag.LocalName == PreconditionName;
 
     /// <summary>
     /// Gets the name of the tag as it begins a diagnostic message.
@@ -55,7 +68,7 @@ internal sealed record ContractTag(XmlNameSyntax Name, SyntaxList<XmlAttributeSy
     /// <param name="name">The name of the attribute.</param>
     /// <returns>The first attribute found, or <see langword="null"/> if there is none.</returns>
     public XmlAttributeSyntax? FindAttribute(string name)
-        => Attributes.FirstOrDefault(attribute => attribute.Name.Prefix is null && attribute.Name.LocalName.ValueText == name);
+        => Tag.FindAttribute(name);
 
     /// <summary>
     /// Gets the value of an attribute, with entities replaced by the characters they stand for.
