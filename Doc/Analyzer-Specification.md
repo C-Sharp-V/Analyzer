@@ -15,7 +15,7 @@ C#V provides its own compiler. When the analyzer runs in the context of the C#V 
 The analyzer operates at three levels:
 + On regular C# code by providing extended analysis, such as detecting undocumented exceptions.
 + On regular C# code where the standard Roslyn compiler tolerates elements, such as the `<precondition>` documentation tag, but performs no check on them.
-+ On C#V extensions such as the new `result` keyword and `imply` operator. Some of these extensions, `imply` for instance, are only mentioned for context since they are not defined yet.
++ On C#V extensions such as the new `result` keyword and `implies` operator.
 
 ## Architecture
 
@@ -405,7 +405,7 @@ A condition is evaluated by the client of `M`, outside of `M`: before the call f
 To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of `M`. This position is only a way to resolve names: the client uses the symbols found, not the text of `expr`, so the `using` directives of the client do not matter. Being inside `M` gives access to more than a client has, and rules 3 to 6 below remove that access.
 
 The condition is valid if all of the following rules hold:
-1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `imply` are accepted only with the C#V compiler.
+1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `implies` are accepted only with the C#V compiler.
 2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration), it is bound as if `M` had an empty body.
 3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account.
 4. In a precondition, `expr` does not reference an `out` parameter of `M`, since it is not assigned when `M` is called.
