@@ -373,6 +373,84 @@ internal sealed class InvalidPostconditionConditionTests
     }
 
     [Test]
+    public async Task TestReportsLambdaParameterNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="System.Linq.Enumerable.All(items, result => result >= 0)"|}>The items are not negative.</postcondition>
+                public static int Max(int[] items) => System.Linq.Enumerable.Max(items);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'System.Linq.Enumerable.All(items, result => result >= 0)' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsPatternVariableNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="items.Length is int result"|}>The length is an integer.</postcondition>
+                public static int Max(int[] items) => System.Linq.Enumerable.Max(items);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'items.Length is int result' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsRangeVariableNamedResult()
+    {
+        const string Source = """
+            using System.Linq;
+
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="(from result in items select @result).Any()"|}>There are items.</postcondition>
+                public static int Max(int[] items) => items.Max();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition '(from result in items select @result).Any()' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresEscapedVariablesNamedResult()
+    {
+        const string Source = """
+            using System.Linq;
+
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="items.Length is int @result">The length is an integer.</postcondition>
+                /// <postcondition condition="(from @result in items select @result).Any()">There are items.</postcondition>
+                public static int Max(int[] items) => items.Max();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestReportsResultOfVoidMethodWithParameter()
     {
         const string Source = """

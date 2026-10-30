@@ -294,4 +294,22 @@ internal sealed class InvalidPreconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestIgnoresVariableNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="items.Length is int result" exception="System.ArgumentException">The length is an integer.</precondition>
+                public static void Check(int[] items)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

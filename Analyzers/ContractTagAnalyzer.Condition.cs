@@ -29,10 +29,15 @@ public sealed partial class ContractTagAnalyzer
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: method.SyntaxTree.Options, consumeFullText: true);
         ContractCondition Condition = new(method, Attribute, Text, Expression, IsPostcondition: !tag.IsPrecondition);
 
-        if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) ||
+            (Condition.IsPostcondition && DeclaresResultVariable(Expression)))
+        {
             ReportInvalidCondition(context, Condition);
+        }
         else
+        {
             conditionList.Add(Condition);
+        }
     }
 
     private static void ReportInvalidCondition(SemanticModelAnalysisContext context, ContractCondition condition)
@@ -111,6 +116,22 @@ public sealed partial class ContractTagAnalyzer
 
         return SyntaxFactory.Block(StatementList);
     }
+
+    // As with a variable called field in a property accessor, a variable called result must be declared as @result in a postcondition.
+    private static bool DeclaresResultVariable(ExpressionSyntax expression)
+        => expression.DescendantNodesAndSelf().Any(node => GetDeclaredIdentifier(node).Text == ResultKeyword);
+
+    private static SyntaxToken GetDeclaredIdentifier(SyntaxNode node) => node switch
+    {
+        ParameterSyntax Parameter => Parameter.Identifier,
+        SingleVariableDesignationSyntax Designation => Designation.Identifier,
+        FromClauseSyntax From => From.Identifier,
+        LetClauseSyntax Let => Let.Identifier,
+        JoinClauseSyntax Join => Join.Identifier,
+        JoinIntoClauseSyntax JoinInto => JoinInto.Identifier,
+        QueryContinuationSyntax Continuation => Continuation.Identifier,
+        _ => default,
+    };
 
     private static ExpressionSyntax ReplaceResultKeyword(ExpressionSyntax expression)
     {
