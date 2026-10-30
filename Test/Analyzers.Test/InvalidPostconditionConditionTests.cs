@@ -235,6 +235,43 @@ internal sealed class InvalidPostconditionConditionTests
     }
 
     [Test]
+    public async Task TestIgnoresPropertyPatternResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Box
+            {
+                public int result;
+            }
+
+            public static class Boxes
+            {
+                /// <postcondition condition="result is { result: 0 }">The box is empty.</postcondition>
+                public static Box Create() => new Box();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresAnonymousTypeMemberResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="new { result = result }.result == result">The number is returned.</postcondition>
+                public static int Get() => 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestIgnoresTypeNamedResult()
     {
         const string Source = """

@@ -372,7 +372,7 @@ This diagnostic is reported for any `<postcondition>` tag for which the `conditi
 /// <postcondition condition="result is whatever">result must not be null.</postcondition> // CSV2006: Postcondition 'result is whatever' is not a valid condition
 ````
 
-Postconditions can use the name `result` for the return value, and are treated slightly differently than preconditions, hence the separate diagnostic.
+Postconditions can use the `result` keyword for the return value, as described in [Condition Validity](#condition-validity), and are treated slightly differently than preconditions, hence the separate diagnostic.
 
 ### CSV2007: `Description should end with a period`
 
@@ -424,7 +424,11 @@ Only errors make a condition invalid. Warnings, such as nullable warnings, are i
 
 In a postcondition, `result` is a contextual keyword that represents the return value of `M`. Its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`:
 + The keyword takes precedence over a parameter of `M` or a member of `C` called `result`, and over a parameter called `result` of a lambda in `expr`. To reference one of them, `expr` escapes the name as `@result`, which is an identifier bound with the rules above. This is how C# treats the `field` keyword in a property accessor.
-+ Only a simple name is the keyword. The name of a member access, such as `x.result` or `x?.result`, and the name of a named argument, such as `result: 0`, are identifiers.
++ Only a simple name is the keyword, as in `result.Length`. `result` is an identifier when it is:
+  + the name of a member access: `this.result`, `C.result` or `x?.result`;
+  + the right part of a qualified name: `typeof(C.result)` or `global::result`;
+  + the name of a named argument or of a property pattern: `IsValid(result: 0)` or `x is { result: 0 }`;
+  + the name of a member of an anonymous type: `new { result = 0 }`.
 + If `M` returns `void`, `Task` or `ValueTask`, there is no return value and `result` makes the condition invalid, even if a parameter of `M` or a member of `C` is called `result`.
 
 In a precondition, `result` is not a keyword, and `result` and `@result` are the same identifier.
