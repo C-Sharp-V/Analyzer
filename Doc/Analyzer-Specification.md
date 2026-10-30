@@ -427,15 +427,17 @@ In a postcondition, `result` is a contextual keyword that represents the return 
 + Only a simple name is the keyword, as in `result.Length`. `result` is an identifier when it is:
   + the name of a member access: `this.result`, `C.result` or `x?.result`;
   + the right part of a qualified name: `typeof(C.result)` or `global::result`;
-  + the name of a named argument or of a property pattern: `IsValid(result: 0)` or `x is { result: 0 }`;
+  + the name of a named argument or of a property pattern, including the first name of an extended property pattern: `IsValid(result: 0)`, `x is { result: 0 }` or `x is { result.Length: 0 }`;
   + the name of a member of an anonymous type: `new { result = 0 }`.
 + If `M` returns `void`, `Task` or `ValueTask`, there is no return value and `result` makes the condition invalid, even if a parameter of `M` or a member of `C` is called `result`.
++ The return value has no name: in the argument of the `nameof` operator, the keyword makes the condition invalid, as `nameof(result)` or as the left part of a member access, as in `nameof(result.Length)`, even if a parameter of `M` or a member of `C` is called `result`. This is how C# treats `nameof(field)` and `nameof(field.Length)` in a property accessor. `nameof(@result)` follows the rules above. If `nameof` is a method in scope, it is an ordinary call and the keyword is the return value.
 
 In a precondition, `result` is not a keyword, and `result` and `@result` are the same identifier.
 
 Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
 + The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T ret = default!; bool temp = expr'; }` for a postcondition, where `T` is the type defined above, `temp` and `ret` are identifiers that don't collide with any name visible to `M`, and `expr'` is `expr` with each `result` keyword replaced by `ret`.
 + Roslyn does not know the `result` keyword, and parses both `result` and `@result` as identifiers with the value text `result`. The analyzer tells them apart by the token text, which starts with `@` for the escaped form, and replaces only the unescaped simple names described above. The return value cannot be declared as a local called `result`, which would collide with a parameter of `M` called `result` (CS0136).
++ In the argument of `nameof`, the keyword is replaced by `(ret)` instead of `ret`, since `nameof(ret)` would give the name `ret`. The compiler then reports `nameof((ret))` as an expression that does not have a name (CS8081), and `nameof((ret).Length)` as a sub-expression in an argument to `nameof` (CS8082), as it does for `field`. If `nameof` is a method in scope, `nameof((ret))` is an ordinary call and nothing is reported.
 + When `M` returns `void`, `Task` or `ValueTask`, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
 + Diagnostics show the text of `expr` as written in the `condition` attribute, not `expr'`.
 + A method without a body is given one, and its `abstract` or `extern` modifier is removed.

@@ -256,6 +256,71 @@ internal sealed class InvalidPostconditionConditionTests
     }
 
     [Test]
+    public async Task TestIgnoresExtendedPropertyPatternResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Box
+            {
+                public string result = string.Empty;
+            }
+
+            public static class Boxes
+            {
+                /// <postcondition condition="result is { result.Length: 0 }">The box is empty.</postcondition>
+                public static Box Create() => new Box();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresAliasNamedResult()
+    {
+        const string Source = """
+            using result = System;
+
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition condition="!result::String.IsNullOrEmpty(result)">The name is not empty.</postcondition>
+                public static string Get() => "name";
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresTypePositionResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Factory
+            {
+                /// <postcondition condition="result is result">The instance is a result.</postcondition>
+                /// <postcondition condition="result.GetType() == typeof(result)">The instance is a result.</postcondition>
+                /// <postcondition condition="(result)result != default(result)">The instance is not null.</postcondition>
+                /// <postcondition condition="typeof(result.Inner) != null">The inner type exists.</postcondition>
+                public static object Create() => new result();
+
+                public sealed class result
+                {
+                    public sealed class Inner
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestIgnoresAnonymousTypeMemberResult()
     {
         const string Source = """
@@ -379,6 +444,81 @@ internal sealed class InvalidPostconditionConditionTests
                 public static void Clear(string result)
                 {
                 }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsNameOfResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="nameof(result).Length > 0"|}>The name is not empty.</postcondition>
+                public static string Get() => string.Empty;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'nameof(result).Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsNameOfResultShadowingParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="nameof(result).Length > 0"|}>The name is not empty.</postcondition>
+                public static string Get(string result) => result;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'nameof(result).Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsNameOfResultMember()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="nameof(result.Length).Length > 0"|}>The name is not empty.</postcondition>
+                public static string Get() => string.Empty;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'nameof(result.Length).Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresNameOfMethodWithResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition condition="nameof(result)">The name is valid.</postcondition>
+                public static string Get() => string.Empty;
+
+                public static bool nameof(string value) => value is not null;
             }
             """;
 

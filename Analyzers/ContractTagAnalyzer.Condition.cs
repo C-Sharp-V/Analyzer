@@ -14,6 +14,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 public sealed partial class ContractTagAnalyzer
 {
     private const string ResultKeyword = "result";
+    private const string NameOfKeyword = "nameof";
     private const string ReturnValueVariableName = "CSharpV_Result";
     private const string ConditionVariableName = "CSharpV_Condition";
     private const string TaskName = "System.Threading.Tasks.Task";
@@ -115,21 +116,47 @@ public sealed partial class ContractTagAnalyzer
     {
         IEnumerable<IdentifierNameSyntax> KeywordList = expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(IsResultKeyword);
 
-        return expression.ReplaceNodes(KeywordList, (original, _) => SyntaxFactory.IdentifierName(ReturnValueVariableName).WithTriviaFrom(original));
+        return expression.ReplaceNodes(KeywordList, (original, _) => CreateReturnValueReference(original));
+    }
+
+    private static ExpressionSyntax CreateReturnValueReference(IdentifierNameSyntax keyword)
+    {
+        IdentifierNameSyntax Reference = SyntaxFactory.IdentifierName(ReturnValueVariableName);
+
+        // The return value has no name: in parentheses, the compiler reports nameof(result) and nameof(result.Length) as it does for field.
+        ExpressionSyntax Replacement = IsNameOfArgument(keyword) ? SyntaxFactory.ParenthesizedExpression(Reference) : Reference;
+
+        return Replacement.WithTriviaFrom(keyword);
     }
 
     // Roslyn parses result and @result as the same identifier: only the text of the token tells the keyword from the escaped name.
     private static bool IsResultKeyword(IdentifierNameSyntax name)
-        => name.Identifier.Text == ResultKeyword && !IsMemberName(name);
+        => name.Identifier.Text == ResultKeyword && !IsMemberName(name) && !IsPropertyPatternName(name) && !SyntaxFacts.IsInTypeOnlyContext(name);
 
+    // Roslyn parses qualified names only where a type or a namespace is expected, where result is an identifier.
     private static bool IsMemberName(IdentifierNameSyntax name) => name.Parent switch
     {
         MemberAccessExpressionSyntax MemberAccess => MemberAccess.Name == name,
-        QualifiedNameSyntax QualifiedName => QualifiedName.Right == name,
-        AliasQualifiedNameSyntax AliasQualifiedName => AliasQualifiedName.Name == name,
-        MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => true,
+        QualifiedNameSyntax or AliasQualifiedNameSyntax or MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => true,
         _ => false,
     };
+
+    // The first name of an extended property pattern, as in { result.Length: 0 }, is a member of the matched value.
+    private static bool IsPropertyPatternName(IdentifierNameSyntax name)
+        => GetMemberAccessRoot(name).Parent is ExpressionColonSyntax;
+
+    private static bool IsNameOfArgument(IdentifierNameSyntax name)
+        => GetMemberAccessRoot(name).Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Arguments.Count: 1, Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: NameOfKeyword } } } };
+
+    private static ExpressionSyntax GetMemberAccessRoot(ExpressionSyntax expression)
+    {
+        ExpressionSyntax Root = expression;
+
+        while (Root.Parent is MemberAccessExpressionSyntax MemberAccess && MemberAccess.Expression == Root)
+            Root = MemberAccess;
+
+        return Root;
+    }
 
     private static LocalDeclarationStatementSyntax CreateLocalDeclaration(TypeSyntax type, string name, ExpressionSyntax value)
     {
