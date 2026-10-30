@@ -13,7 +13,8 @@ using Microsoft.CodeAnalysis.Diagnostics;
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
-    private const string ResultName = "result";
+    private const string ResultKeyword = "result";
+    private const string ReturnValueVariableName = "CSharpV_Result";
     private const string ConditionVariableName = "CSharpV_Condition";
     private const string TaskName = "System.Threading.Tasks.Task";
     private const string ValueTaskName = "System.Threading.Tasks.ValueTask";
@@ -88,7 +89,7 @@ public sealed partial class ContractTagAnalyzer
     private static BlockSyntax CreateConditionBody(SemanticModel model, MethodDeclarationSyntax method, IEnumerable<ContractCondition> conditions, CancellationToken cancellationToken)
     {
         TypeSyntax? ResultType = model.GetDeclaredSymbol(method, cancellationToken) is IMethodSymbol MethodSymbol
-            ? GetResultType(model, method, MethodSymbol)
+            ? GetResultType(model.Compilation, MethodSymbol)
             : null;
 
         return SyntaxFactory.Block(conditions.Select(condition => CreateConditionBlock(condition, condition.IsPostcondition ? ResultType : null)));
@@ -99,13 +100,36 @@ public sealed partial class ContractTagAnalyzer
         List<StatementSyntax> StatementList = [];
 
         if (resultType is not null)
-            StatementList.Add(CreateLocalDeclaration(resultType, ResultName, SyntaxFactory.PostfixUnaryExpression(SyntaxKind.SuppressNullableWarningExpression, SyntaxFactory.LiteralExpression(SyntaxKind.DefaultLiteralExpression))));
+            StatementList.Add(CreateLocalDeclaration(resultType, ReturnValueVariableName, SyntaxFactory.PostfixUnaryExpression(SyntaxKind.SuppressNullableWarningExpression, SyntaxFactory.LiteralExpression(SyntaxKind.DefaultLiteralExpression))));
+
+        // Without a return value, the keyword is still replaced, so that it binds to an undeclared name.
+        ExpressionSyntax Expression = condition.IsPostcondition ? ReplaceResultKeyword(condition.Expression) : condition.Expression;
 
         TypeSyntax BoolType = SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.BoolKeyword));
-        StatementList.Add(CreateLocalDeclaration(BoolType, ConditionVariableName, condition.Expression.WithAdditionalAnnotations(condition.Annotation)));
+        StatementList.Add(CreateLocalDeclaration(BoolType, ConditionVariableName, Expression.WithAdditionalAnnotations(condition.Annotation)));
 
         return SyntaxFactory.Block(StatementList);
     }
+
+    private static ExpressionSyntax ReplaceResultKeyword(ExpressionSyntax expression)
+    {
+        IEnumerable<IdentifierNameSyntax> KeywordList = expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(IsResultKeyword);
+
+        return expression.ReplaceNodes(KeywordList, (original, _) => SyntaxFactory.IdentifierName(ReturnValueVariableName).WithTriviaFrom(original));
+    }
+
+    // Roslyn parses result and @result as the same identifier: only the text of the token tells the keyword from the escaped name.
+    private static bool IsResultKeyword(IdentifierNameSyntax name)
+        => name.Identifier.Text == ResultKeyword && !IsMemberName(name);
+
+    private static bool IsMemberName(IdentifierNameSyntax name) => name.Parent switch
+    {
+        MemberAccessExpressionSyntax MemberAccess => MemberAccess.Name == name,
+        QualifiedNameSyntax QualifiedName => QualifiedName.Right == name,
+        AliasQualifiedNameSyntax AliasQualifiedName => AliasQualifiedName.Name == name,
+        MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => true,
+        _ => false,
+    };
 
     private static LocalDeclarationStatementSyntax CreateLocalDeclaration(TypeSyntax type, string name, ExpressionSyntax value)
     {
@@ -114,16 +138,10 @@ public sealed partial class ContractTagAnalyzer
         return SyntaxFactory.LocalDeclarationStatement(SyntaxFactory.VariableDeclaration(type, SyntaxFactory.SingletonSeparatedList(Declarator))).NormalizeWhitespace();
     }
 
-    private static TypeSyntax? GetResultType(SemanticModel model, MethodDeclarationSyntax method, IMethodSymbol methodSymbol)
-    {
-        // A parameter or a member called result takes precedence over the return value.
-        bool IsResultNameTaken = methodSymbol.Parameters.Any(parameter => parameter.Name == ResultName) ||
-                                 model.LookupSymbols(method.ParameterList.SpanStart, name: ResultName).Any(symbol => AccessibilityHelper.IsAtLeastAsAccessible(symbol, methodSymbol));
-
-        return IsResultNameTaken || GetReturnValueType(model.Compilation, methodSymbol) is not ITypeSymbol ReturnValueType
-            ? null
-            : SyntaxFactory.ParseTypeName(ReturnValueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
-    }
+    private static TypeSyntax? GetResultType(Compilation compilation, IMethodSymbol method)
+        => GetReturnValueType(compilation, method) is ITypeSymbol ReturnValueType
+            ? SyntaxFactory.ParseTypeName(ReturnValueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+            : null;
 
     private static ITypeSymbol? GetReturnValueType(Compilation compilation, IMethodSymbol method)
     {

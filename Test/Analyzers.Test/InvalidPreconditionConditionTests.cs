@@ -278,4 +278,20 @@ internal sealed class InvalidPreconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestIgnoresParameterNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <precondition condition="result.Length + @result.Length > 0" exception="System.ArgumentException">The text is not empty.</precondition>
+                public static int Parse(string result) => result.Length;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

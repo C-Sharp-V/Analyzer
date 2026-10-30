@@ -15,7 +15,7 @@ C#V provides its own compiler. When the analyzer runs in the context of the C#V 
 The analyzer operates at three levels:
 + On regular C# code by providing extended analysis, such as detecting undocumented exceptions.
 + On regular C# code where the standard Roslyn compiler tolerates elements, such as the `<precondition>` documentation tag, but performs no check on them.
-+ On C#V extensions such as the new `imply` or `result` keywords. These extensions are not defined yet, and are only mentioned for context.
++ On C#V extensions such as the new `result` keyword and `imply` operator. Some of these extensions, `imply` for instance, are only mentioned for context since they are not defined yet.
 
 ## Architecture
 
@@ -422,10 +422,18 @@ When binding, names are resolved as they would be in the body of `M`:
 
 Only errors make a condition invalid. Warnings, such as nullable warnings, are ignored.
 
-The name `result` is available in postconditions only, and only if `M` returns something other than `void`, `Task` or `ValueTask`. It represents the return value of `M`, and its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`. If a parameter of `M`, or a member of `C` that is at least as accessible as `M`, is called `result`, that parameter or member takes precedence and the return value cannot be referenced.
+In a postcondition, `result` is a contextual keyword that represents the return value of `M`. Its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`:
++ The keyword takes precedence over a parameter of `M` or a member of `C` called `result`, and over a parameter called `result` of a lambda in `expr`. To reference one of them, `expr` escapes the name as `@result`, which is an identifier bound with the rules above. This is how C# treats the `field` keyword in a property accessor.
++ Only a simple name is the keyword. The name of a member access, such as `x.result` or `x?.result`, and the name of a named argument, such as `result: 0`, are identifiers.
++ If `M` returns `void`, `Task` or `ValueTask`, there is no return value and `result` makes the condition invalid, even if a parameter of `M` or a member of `C` is called `result`.
+
+In a precondition, `result` is not a keyword, and `result` and `@result` are the same identifier.
 
 Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
-+ The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T result = default!; bool temp = expr; }` for a postcondition, where `T` is the type defined above and `temp` is an identifier that doesn't collide with any name visible to `M`. The declaration of `result` is left out when the return value cannot be referenced, as described above.
++ The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T ret = default!; bool temp = expr'; }` for a postcondition, where `T` is the type defined above, `temp` and `ret` are identifiers that don't collide with any name visible to `M`, and `expr'` is `expr` with each `result` keyword replaced by `ret`.
++ Roslyn does not know the `result` keyword, and parses both `result` and `@result` as identifiers with the value text `result`. The analyzer tells them apart by the token text, which starts with `@` for the escaped form, and replaces only the unescaped simple names described above. The return value cannot be declared as a local called `result`, which would collide with a parameter of `M` called `result` (CS0136).
++ When `M` returns `void`, `Task` or `ValueTask`, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
++ Diagnostics show the text of `expr` as written in the `condition` attribute, not `expr'`.
 + A method without a body is given one, and its `abstract` or `extern` modifier is removed.
 + The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 7. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
 + Rules 3 to 6 are then checked on the symbols and operations of the bound expression, and rule 8 on its syntax.

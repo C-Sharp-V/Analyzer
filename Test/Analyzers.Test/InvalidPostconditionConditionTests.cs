@@ -105,15 +105,204 @@ internal sealed class InvalidPostconditionConditionTests
     }
 
     [Test]
-    public async Task TestIgnoresParameterNamedResult()
+    public async Task TestReportsResultShadowingParameter()
     {
         const string Source = """
             namespace Sample;
 
             public static class Numbers
             {
-                /// <postcondition condition="result.Length > 0">The text is not empty.</postcondition>
+                /// <postcondition {|#0:condition="result.Length > 0"|}>The text is not empty.</postcondition>
                 public static int Parse(string result) => result.Length;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'result.Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresEscapedParameterNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="@result.Length > 0">The text is not empty.</postcondition>
+                public static int Parse(string result) => result.Length;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresResultAsCondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class States
+            {
+                /// <postcondition condition="result">The state is ready.</postcondition>
+                public static bool IsReady() => true;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresMemberNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Counter
+            {
+                public string result = string.Empty;
+
+                /// <postcondition condition="@result.Length >= result">The count does not exceed the length of the text.</postcondition>
+                public int Count() => 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsEscapedPrivateMember()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Counter
+            {
+                private string result = string.Empty;
+
+                /// <postcondition {|#0:condition="@result.Length >= 0"|}>The text is not null.</postcondition>
+                public int Count() => result.Length;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition '@result.Length >= 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresMemberAccessNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Box
+            {
+                public int result;
+            }
+
+            public static class Boxes
+            {
+                /// <postcondition condition="box.result == result">The content of the box is returned.</postcondition>
+                /// <postcondition condition="box?.result == result">The content of the box is returned.</postcondition>
+                public static int Open(Box box) => box.result;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresNamedArgumentResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="IsValid(result: result)">The number is valid.</postcondition>
+                public static int Get() => 0;
+
+                public static bool IsValid(int result) => result >= 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresTypeNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Factory
+            {
+                /// <postcondition condition="result.GetType() == typeof(Factory.result)">The instance is a result.</postcondition>
+                public static object Create() => new result();
+
+                public sealed class result
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresLambdaParameterNamedResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="System.Linq.Enumerable.All(items, @result => result >= @result)">The maximum is not less than any item.</postcondition>
+                public static int Max(int[] items) => System.Linq.Enumerable.Max(items);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsResultOfVoidMethodWithParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="result is not null"|}>The text is not null.</postcondition>
+                public static void Clear(string result)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'result is not null' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresEscapedParameterOfVoidMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition condition="@result is not null">The text is not null.</postcondition>
+                public static void Clear(string result)
+                {
+                }
             }
             """;
 
