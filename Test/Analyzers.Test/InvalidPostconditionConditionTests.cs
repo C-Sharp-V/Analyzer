@@ -308,4 +308,43 @@ internal sealed class InvalidPostconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsNameOfResultOfVoidMethodWithParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="nameof(result).Length > 0"|}>The name is not empty.</postcondition>
+                public static void Clear(string result)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'nameof(result).Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresNameOfEscapedParameterOfVoidMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition condition="nameof(@result).Length > 0">The name is not empty.</postcondition>
+                public static void Clear(string result)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }
