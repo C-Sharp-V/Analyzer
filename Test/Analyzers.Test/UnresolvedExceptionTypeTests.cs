@@ -33,6 +33,27 @@ internal sealed class UnresolvedExceptionTypeTests
     }
 
     [Test]
+    public async Task TestReportsInvalidTypeName()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" {|#0:exception="System..ArgumentException"|}>x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'System..ArgumentException' could not be resolved")).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestIgnoresTypeResolvedWithUsing()
     {
         const string Source = """

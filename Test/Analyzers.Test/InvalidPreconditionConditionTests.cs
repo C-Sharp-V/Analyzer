@@ -312,4 +312,43 @@ internal sealed class InvalidPreconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [TestCase("(count = 1) > 0")]
+    [TestCase("--count > 0")]
+    [TestCase("count-- > 0")]
+    [TestCase("count > 0 ? true : throw new System.ArgumentException()")]
+    [TestCase("int.TryParse(text, out int parsed)")]
+    [TestCase("System.Threading.Interlocked.Increment(ref count) > 0")]
+    [TestCase("nameof(written).Length > 0")]
+    [TestCase("items is Hidden")]
+    [TestCase("items is Hidden[]")]
+    public async Task TestReportsInvalidConditionOfPublicMethod(string condition)
+    {
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            CreatePublicMethodSource($"{{|#0:condition=\"{condition}\"|}}"),
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [TestCase("text is string")]
+    [TestCase("value is T")]
+    public async Task TestIgnoresValidConditionOfPublicMethod(string condition)
+        => await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(CreatePublicMethodSource($"condition=\"{condition}\""), isCSharpV: true).ConfigureAwait(false);
+
+    private static string CreatePublicMethodSource(string conditionAttribute) => $$"""
+        namespace Sample;
+
+        internal class Hidden
+        {
+        }
+
+        public static class Checks
+        {
+            /// <precondition {{conditionAttribute}} exception="System.ArgumentException">The arguments are valid.</precondition>
+            public static void Check<T>(int count, string text, object items, T value, out int written)
+            {
+                written = 0;
+            }
+        }
+        """;
 }

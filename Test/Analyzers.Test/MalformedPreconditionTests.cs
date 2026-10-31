@@ -109,4 +109,25 @@ internal sealed class MalformedPreconditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsPrefixedAttribute()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" exception="System.ArgumentNullException" {|#0:xml:lang="en"|}>x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition has an unknown 'xml:lang' attribute")).ConfigureAwait(false);
+    }
 }

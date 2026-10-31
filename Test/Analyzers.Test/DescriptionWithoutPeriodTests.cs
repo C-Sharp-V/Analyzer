@@ -86,4 +86,45 @@ internal sealed class DescriptionWithoutPeriodTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [TestCase("<![CDATA[x must not be null.]]>")]
+    [TestCase("x must not be null.<!-- The check is cheap. -->")]
+    public async Task TestIgnoresDescriptionEndingWithPeriod(string description)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" exception="System.ArgumentNullException">{{description}}</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("<![CDATA[x must not be null]]>")]
+    [TestCase("x must not be <see cref=\"System.Object\"/> ")]
+    public async Task TestReportsDescriptionNotEndingWithPeriod(string description)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <{|#0:precondition|} condition="x is not null" exception="System.ArgumentNullException">{{description}}</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition description should end with a period")).ConfigureAwait(false);
+    }
 }

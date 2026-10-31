@@ -1,0 +1,10 @@
+{
+    "stryker-config": {
+        "test-runner": "mtp",
+        "coverage-analysis": "off",
+        "ignore-methods": [
+            "ConfigureAwait", // Ignores all ConfigureAwait
+            "Debug.Assert"  // Ignores assertions
+        ]
+    }
+}

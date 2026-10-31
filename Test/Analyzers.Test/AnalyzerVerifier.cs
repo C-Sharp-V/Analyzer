@@ -21,6 +21,16 @@ internal static class AnalyzerVerifier
         await Test.RunAsync().ConfigureAwait(false);
     }
 
+    public static async Task VerifyAsync<TAnalyzer>(string source, string otherSource, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.TestState.Sources.Add(otherSource);
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
     public static async Task VerifyAsync<TAnalyzer>(string source, bool isCSharpV, DocumentationMode documentationMode, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
     {

@@ -17,6 +17,7 @@ internal sealed class ResultLocalNotReturnedTests
     [TestCase("int", "int count = 0, result = x; {|#0:return count;|}")]
     [TestCase("int", "using System.IO.MemoryStream result = new(); {|#0:return (int)result.Length;|}")]
     [TestCase("int", "const int result = 1; {|#0:return x;|}")]
+    [TestCase("int", "int result = x; {|#0:return result++;|}")]
     [TestCase("string", "string @result = string.Empty; {|#0:return x.ToString(System.Globalization.CultureInfo.InvariantCulture);|}")]
     public async Task TestReportsReturnOfAnotherExpression(string returnType, string body)
     {

@@ -51,6 +51,58 @@ internal sealed class ContractTagNotSupportedTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'postcondition' is not supported on property 'Count', only on methods")).ConfigureAwait(false);
     }
 
+    [TestCase("~RecordList() { }", "finalizer", "RecordList")]
+    [TestCase("public static RecordList operator +(RecordList a, RecordList b) => a;", "operator", "+")]
+    [TestCase("public static implicit operator int(RecordList list) => 0;", "conversion operator", "int")]
+    [TestCase("public int this[int index] => index;", "indexer", "this")]
+    [TestCase("public event System.Action Changed { add { } remove { } }", "event", "Changed")]
+    [TestCase("public event System.Action Cleared;", "event", "Cleared")]
+    [TestCase("public int Count;", "field", "Count")]
+    [TestCase("public record Item;", "record", "Item")]
+    [TestCase("public record struct Pair;", "record struct", "Pair")]
+    [TestCase("public class Node { }", "class", "Node")]
+    [TestCase("public struct Point { }", "struct", "Point")]
+    [TestCase("public interface IItem { }", "interface", "IItem")]
+    [TestCase("public enum Kind { First }", "enum", "Kind")]
+    [TestCase("public delegate void Handler();", "delegate", "Handler")]
+    public async Task TestReportsPreconditionOnMember(string member, string kind, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on {kind} '{name}', only on methods")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsPreconditionOnEnumMember()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>The kinds of records.</summary>
+            public enum Kind
+            {
+                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                First,
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on enum member 'First', only on methods")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresMethod()
     {

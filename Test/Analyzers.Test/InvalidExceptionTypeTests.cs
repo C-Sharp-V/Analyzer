@@ -62,6 +62,33 @@ internal sealed class InvalidExceptionTypeTests
     }
 
     [Test]
+    public async Task TestReportsProtectedTypeInInternalType()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            internal class Records
+            {
+                protected class InvalidCountException : ArgumentException
+                {
+                }
+
+                /// <precondition condition="count >= 0" {|#0:exception="InvalidCountException"|}>The count must not be negative.</precondition>
+                protected internal void ReadRecords(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'")).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestIgnoresDerivedType()
     {
         const string Source = """

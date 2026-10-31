@@ -395,4 +395,214 @@ internal sealed class UndocumentedExceptionTests
 
         await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsRethrownExceptionVariable()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            {|#0:throw new IOException("The file does not exist.");|}
+                    }
+                    catch (IOException exception)
+                    {
+                        throw exception;
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [TestCase("catch (IOException exception)")]
+    [TestCase("catch (IOException)")]
+    public async Task TestReportsThrowOfAnotherException(string catchClause)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            throw new IOException("The file does not exist.");
+                    }
+                    {{catchClause}}
+                    {
+                        IOException Other = new("The file is invalid.");
+                        {|#0:throw Other;|}
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsUnreachableRethrowInsteadOfCaughtThrow()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            throw new IOException("The file does not exist.");
+                    }
+                    catch (IOException)
+                    {
+                        return;
+                        {|#0:throw;|}
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresThrowOfNull()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Fails.</summary>
+                public static void Fail()
+                {
+                    throw null;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("<T>(T error) where T : IOException")]
+    [TestCase("<T, TError>(TError error) where T : IOException where TError : T")]
+    public async Task TestReportsThrowOfTypeParameter(string signature)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Fails with an error.</summary>
+                public static void Fail{{signature}} => {|#0:throw error|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Fail' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresStaticConstructor()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public class Files
+            {
+                /// <summary>Initializes the type.</summary>
+                static Files()
+                {
+                    if (!File.Exists("settings.json"))
+                        throw new IOException("The settings do not exist.");
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresStaticFieldInitializer()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            public class Reader
+            {
+                private static readonly string Name = Environment.GetEnvironmentVariable("NAME") ?? throw new InvalidOperationException("The name is not set.");
+
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                public Reader()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowInPrimaryConstructorBaseCall()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public class Base
+            {
+                public Base(string path)
+                {
+                }
+            }
+
+            /// <summary>Reads files.</summary>
+            /// <param name="path">The path of the file.</param>
+            public class Reader(string path) : Base(path.Length > 0 ? path : {|#0:throw new IOException("The path is empty.")|});
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
 }

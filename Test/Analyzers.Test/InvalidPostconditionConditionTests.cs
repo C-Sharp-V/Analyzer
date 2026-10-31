@@ -602,4 +602,45 @@ internal sealed class InvalidPostconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    [TestCase("(from x in items let result = x select @result).Any()")]
+    [TestCase("(from x in items join result in items on x equals @result select x).Any()")]
+    [TestCase("(from x in items join y in items on x equals y into result select x).Any()")]
+    [TestCase("(from x in items select x into result select @result).Any()")]
+    public async Task TestReportsQueryVariableNamedResult(string condition)
+    {
+        string Source = $$"""
+            using System.Linq;
+
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="{{condition}}"|}>There are items.</postcondition>
+                public static int Max(int[] items) => items.Max();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [TestCase("System.Threading.Tasks.ValueTask<string>", "new(string.Empty)", "result.Length >= 0")]
+    [TestCase("System.Collections.Generic.List<int>", "new()", "result.Count >= 0")]
+    public async Task TestIgnoresResultOfGenericType(string returnType, string returnValue, string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Values
+            {
+                /// <postcondition condition="{{condition}}">The result is valid.</postcondition>
+                public static {{returnType}} Get() => {{returnValue}};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

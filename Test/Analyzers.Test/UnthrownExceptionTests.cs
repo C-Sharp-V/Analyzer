@@ -478,6 +478,11 @@ internal sealed class UnthrownExceptionTests
     [TestCase("int value", "_ = new object();")]
     [TestCase("System.AppDomain domain", "domain.ProcessExit += (sender, args) => { };")]
     [TestCase("System.Numerics.BigInteger value", "_ = value + value;")]
+    [TestCase("System.Numerics.BigInteger value", "value++;")]
+    [TestCase("System.Numerics.BigInteger value", "value += value;")]
+    [TestCase("System.Collections.Immutable.ImmutableArray<int> values", "values = [1, 2];")]
+    [TestCase("string text", "_ = text[1..];")]
+    [TestCase("System.AppDomain domain", "domain.ProcessExit -= (sender, args) => { };")]
     public async Task TestIgnoresImplicitCall(string parameter, string statement)
     {
         string Source = $$"""
@@ -614,5 +619,295 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("public record Item;", "Record", "Item")]
+    [TestCase("public record struct Pair;", "Record struct", "Pair")]
+    [TestCase("public struct Point { }", "Struct", "Point")]
+    [TestCase("public interface IItem { }", "Interface", "IItem")]
+    [TestCase("public enum Kind { First }", "Enum", "Kind")]
+    [TestCase("public delegate void Handler();", "Delegate", "Handler")]
+    public async Task TestReportsExceptionOnType(string declaration, string kind, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            /// <summary>A sample type.</summary>
+            /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+            {{declaration}}
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{kind} '{name}' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresStaticConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Files
+            {
+                /// <summary>Initializes the type.</summary>
+                /// <exception cref="System.IO.IOException">The settings are invalid.</exception>
+                static Files()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresImplicitBaseConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Base
+            {
+                protected Base()
+                {
+                }
+            }
+
+            public class Derived : Base
+            {
+                /// <summary>Initializes a new instance of the <see cref="Derived"/> class.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public Derived()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("System.DivideByZeroException", "int value", "value /= value;")]
+    [TestCase("System.OverflowException", "int count", "_ = new int[count];")]
+    [TestCase("System.ArrayTypeMismatchException", "object[] items", "items[0] = string.Empty;")]
+    [TestCase("System.OverflowException", "decimal value", "value++;")]
+    [TestCase("System.InvalidOperationException", "int? value", "_ = (int)value;")]
+    [TestCase("System.InvalidCastException", "object[] items", "foreach (string Item in items) { }")]
+    public async Task TestIgnoresExceptionOfOperation(string exception, string parameter, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Operations
+            {
+                /// <summary>Runs a statement.</summary>
+                /// <exception cref="{{exception}}">The operation fails.</exception>
+                public static void Run({{parameter}})
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsTypeInitializerOfConstant()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Settings
+            {
+                public const int Limit = 10;
+
+                static Settings()
+                {
+                }
+            }
+
+            public static class Calls
+            {
+                /// <summary>Gets the limit.</summary>
+                /// <exception {|#0:cref="System.TypeInitializationException"|}>The settings are invalid.</exception>
+                public static int Run() => Settings.Limit;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'TypeInitializationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresDisposeOfRefStruct()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public ref struct Scope
+            {
+                public void Dispose()
+                {
+                }
+            }
+
+            public static class Calls
+            {
+                /// <summary>Runs in a scope.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run()
+                {
+                    Scope Local = default;
+
+                    using (Local)
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresPrivateExternMethod()
+    {
+        const string Source = """
+            using System.Runtime.InteropServices;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Runs native code.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run() => Execute();
+
+                [DllImport("native.dll")]
+                private static extern void Execute();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresPartialMethodThatThrows()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static partial class Calls
+            {
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run() => Validate();
+
+                static partial void Validate();
+
+                static partial void Validate() => throw new System.IO.IOException("The file is invalid.");
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsPartialMethodWithoutImplementation()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static partial class Calls
+            {
+                /// <summary>Runs.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static void Run() => Validate();
+
+                static partial void Validate();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsPrivateAutoProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static int Run() => Count;
+
+                private static int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresPrivatePropertyThatThrows()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static int Run() => Count;
+
+                private static int Count
+                {
+                    get
+                    {
+                        throw new System.IO.IOException("The file is invalid.");
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresPrivateMethodInOtherFile()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static partial class Files
+            {
+                /// <summary>Checks a file.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Check() => Validate();
+            }
+            """;
+
+        const string OtherSource = """
+            namespace Sample;
+
+            public static partial class Files
+            {
+                private static void Validate() => throw new System.IO.IOException("The file is invalid.");
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, OtherSource, isCSharpV: false).ConfigureAwait(false);
     }
 }
