@@ -33,9 +33,10 @@ To use a more recent catalog without a new version of the analyzer, a project re
 
 All diagnostic identifiers begin with the CSV prefix followed by a number in the thousands. Ex: CSV1002.
 
-Each diagnostic belongs to one of two categories:
+Each diagnostic belongs to one of three categories:
 + `Documentation`, for diagnostics that check what an XML documentation comment states or how it is written.
 + `Contracts`, for diagnostics that check whether a code contract is valid.
++ `Naming`, for diagnostics that check names that can be misread.
 
 The following table lists the diagnostics with their category, their default severity, whether they have a code fix, the compilers they run on, as described in [Recognizing The C#V Compiler](#recognizing-the-cv-compiler), and their help page.
 
@@ -44,6 +45,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV1000](#csv1000-tag-exception-is-obsolete) | Documentation | Warning | Yes | C#V only | [CSV1000.md](CSV1000.md)
 [CSV1001](#csv1001-method-may-throw-undocumented-exception) | Documentation | Warning | No | All | [CSV1001.md](CSV1001.md)
 [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All | [CSV1002.md](CSV1002.md)
+[CSV1003](#csv1003-local-variable-result-is-not-the-return-value) | Naming | Warning | No | C#V only | [CSV1003.md](CSV1003.md)
 [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2000.md](CSV2000.md)
 [CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All | [CSV2001.md](CSV2001.md)
 [CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
@@ -291,6 +293,27 @@ An `<exception cref="System.Exception">` tag is ignored: this rule does not chec
 The contract of a member is looked up with the name and version of the referenced assembly that contains it, and the documentation comment ID of the member. If the catalog doesn't have contracts for that exact version of the assembly, the analyzer uses the closest lower version it has or, if there is none, the closest higher version.
 
 Calls to a non-private member not found in the contract catalog prevent reporting this diagnostic. This is intended, to avoid false positives. The analysis can be refined in a future version.
+
+### CSV1003: `Local variable 'result' is not the return value`
+
+This diagnostic is reported for an ordinary method that declares a local variable called `result`, and has a `return` statement whose expression is not the simple name of that local variable. In a postcondition, `result` is a keyword that represents the return value of the method, as described in [Condition Validity](#condition-validity), and a reader can mistake the local variable, which a condition cannot see, for it. It is reported whether or not the method has a `<postcondition>` tag.
+
+The rule is:
++ The method is a method declaration with a block body. Constructors, accessors, operators, conversion operators, local functions, lambdas and methods without a block body are not checked.
++ The local variable is declared by a local declaration statement among the top-level statements of the body, including a declaration of several variables, a `using` declaration and a local constant. A variable called `result` introduced by something else holds the result of that construct and does not count: an `out` variable or a pattern variable, even in a top-level statement, the variable of a `catch`, `foreach`, `for`, `using` or `fixed` statement, a deconstruction, or a declaration in a nested block, a lambda or a local function. Names are compared by their value, so `@result` is also `result`.
++ Every `return` statement of the method with an expression is examined, at any depth, except those in a lambda or a local function, which return from that function. `return;` and `yield return` are not examined.
++ The expression returns the local variable if, once parentheses and the null-forgiving operator `!` are removed, it is the simple name `result`. Otherwise, the diagnostic is reported on the `return` statement.
+
+The analysis is only syntactic. The warning is a convenience: a case where it is not reported loses nothing, so the rule stays simple.
+
+```cs
+/// <postcondition condition="result >= 0">The result is not negative.</postcondition>
+public static int Compute(int x)
+{
+    int result = x * x;
+    return result + 1; // CSV1003: Method 'Compute' declares a local variable 'result' but returns another expression
+}
+```
 
 ## New Tags Diagnostics
 

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
+using ResultLocalAnalyzer = Analyzers::CSharpV.Analyzers.ResultLocalAnalyzer;
 using UndocumentedExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UndocumentedExceptionAnalyzer;
 
 [TestFixture]
@@ -138,5 +139,27 @@ internal sealed class FrenchMessageTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic("CSV2007", 0, "La description de la postcondition devrait se terminer par un point")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestResultLocalNotReturned()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calculator
+            {
+                public static int Compute(int x)
+                {
+                    int result = x * x;
+                    {|#0:return x;|}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ResultLocalAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic("CSV1003", 0, "La méthode 'Compute' déclare une variable locale 'result' mais retourne une autre expression")).ConfigureAwait(false);
     }
 }

@@ -183,6 +183,12 @@
   <data name="CSV2007Message" xml:space="preserve">
     <value>La description de {0} devrait se terminer par un point</value>
   </data>
+  <data name="CSV1003Title" xml:space="preserve">
+    <value>La variable locale 'result' n'est pas la valeur retournée</value>
+  </data>
+  <data name="CSV1003Message" xml:space="preserve">
+    <value>La méthode '{0}' déclare une variable locale 'result' mais retourne une autre expression</value>
+  </data>
   <data name="CodeKindMethod" xml:space="preserve">
     <value>La méthode</value>
   </data>

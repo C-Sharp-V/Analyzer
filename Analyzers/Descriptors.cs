@@ -18,6 +18,11 @@ internal static class Descriptors
     public const string ContractsCategory = "Contracts";
 
     /// <summary>
+    /// The category of diagnostics that check names that can be misread.
+    /// </summary>
+    public const string NamingCategory = "Naming";
+
+    /// <summary>
     /// The address of the folder that contains the help page of each diagnostic, a Markdown file named after its ID.
     /// </summary>
     public const string HelpLinkBase = "https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/";
@@ -60,6 +65,19 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "A method or constructor documents an exception with an <exception> tag, but neither its code nor the members it calls can throw that exception, one of its base types or one of its descendants, and let it escape.",
         helpLinkUri: $"{HelpLinkBase}CSV1002.md");
+
+    /// <summary>
+    /// The descriptor of CSV1003, a local variable called <c>result</c> that the method does not return.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ResultLocalNotReturned = new(
+        "CSV1003",
+        LocalizedText.Create(nameof(Resources.CSV1003Title)),
+        LocalizedText.Create(nameof(Resources.CSV1003Message)),
+        NamingCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A method declares a local variable called result in a top-level statement of its body, but a return statement returns another expression. In a postcondition, result is the return value of the method, and a reader can mistake this local for it.",
+        helpLinkUri: $"{HelpLinkBase}CSV1003.md");
 
     /// <summary>
     /// The descriptor of CSV2000, a contract tag on a member other than a method.
