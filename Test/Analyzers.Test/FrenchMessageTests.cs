@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
+using DocumentationModeAnalyzer = Analyzers::CSharpV.Analyzers.DocumentationModeAnalyzer;
 using ResultLocalAnalyzer = Analyzers::CSharpV.Analyzers.ResultLocalAnalyzer;
 using UndocumentedExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UndocumentedExceptionAnalyzer;
 
@@ -161,5 +162,24 @@ internal sealed class FrenchMessageTests
             Source,
             isCSharpV: true,
             AnalyzerVerifier.Diagnostic("CSV1003", 0, "La méthode 'Compute' déclare une variable locale 'result' mais retourne une autre expression")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestDocumentationFileRequired()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calculator
+            {
+                public static int Square(int x) => x * x;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<DocumentationModeAnalyzer>(
+            Source,
+            isCSharpV: true,
+            DocumentationMode.None,
+            AnalyzerVerifier.DiagnosticWithoutLocation("CSV1004", "Le compilateur C#V ne vérifie les contrats que si 'GenerateDocumentationFile' vaut 'true'")).ConfigureAwait(false);
     }
 }

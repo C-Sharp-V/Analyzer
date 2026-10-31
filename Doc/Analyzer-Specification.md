@@ -21,7 +21,7 @@ The analyzer operates at three levels:
 
 The analyzer is a regular Roslyn analyzer, with an assembly to analyze the code, and another to provide code fixes.
 
-The analyzer requires the project to set `GenerateDocumentationFile` to `true`. All diagnostics examine documentation comments, which the compiler parses as XML only when this property is set. Otherwise, the compiler treats them as regular comments, and the analyzer reports nothing.
+The analyzer requires the project to set `GenerateDocumentationFile` to `true`. All diagnostics except [CSV1003](#csv1003-local-variable-result-is-not-the-return-value) and [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) examine documentation comments, which the compiler parses as XML only when this property is set. Otherwise, the compiler treats them as regular comments, and these diagnostics report nothing. With the C#V compiler, [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) warns that the property is not set.
 
 To be able to run diagnostics, the analyzer requires code contract files, available in the [Contract Catalog][contract-catalog-spec] package. The content of these files is embedded in the catalog assembly, so that no access to file is necessary.
 
@@ -46,6 +46,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV1001](#csv1001-method-may-throw-undocumented-exception) | Documentation | Warning | No | All | [CSV1001.md](CSV1001.md)
 [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All | [CSV1002.md](CSV1002.md)
 [CSV1003](#csv1003-local-variable-result-is-not-the-return-value) | Naming | Warning | No | C#V only | [CSV1003.md](CSV1003.md)
+[CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) | Documentation | Warning | No | C#V only | [CSV1004.md](CSV1004.md)
 [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2000.md](CSV2000.md)
 [CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All | [CSV2001.md](CSV2001.md)
 [CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
@@ -313,6 +314,20 @@ public static int Compute(int x)
     int result = x * x;
     return result + 1; // CSV1003: Method 'Compute' declares a local variable 'result' but returns another expression
 }
+```
+
+### CSV1004: `The C#V compiler requires GenerateDocumentationFile`
+
+This diagnostic is reported when the project is built with the C#V compiler, and the compiler does not parse documentation comments as XML. The compiler parses them only when it is called with the `/doc` option, which MSBuild passes when `GenerateDocumentationFile` is `true`. Otherwise, documentation comments are regular comments: the C#V compiler does not check conditions, and the diagnostics of the analyzer that examine documentation comments report nothing. The user selected the C#V compiler to get these checks, so the project is warned. With the regular compiler, a project that does not generate documentation is expected to get no documentation diagnostics, and nothing is reported.
+
+The rule is:
++ The documentation mode of the parse options (`ParseOptions.DocumentationMode`) is not `Diagnose`. All the syntax trees of a compilation share the parse options of the project, so the mode is read from the first one, and nothing is reported for a compilation without syntax trees. This is the actual compiler setting: it also covers a project that sets `DocumentationFile` directly, and the analyzer does not read the MSBuild property.
++ The diagnostic is reported once per compilation, with no location, since it is about a project setting rather than a line of code. It is reported from a compilation action: in the IDE, it shows after a build, when the compiler runs the analyzer, or with full solution analysis, but not while editing.
+
+The analyzer does not set `GenerateDocumentationFile` itself.
+
+```
+warning CSV1004: The C#V compiler checks contracts only if 'GenerateDocumentationFile' is set to 'true'
 ```
 
 ## New Tags Diagnostics

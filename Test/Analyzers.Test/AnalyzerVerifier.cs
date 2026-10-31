@@ -15,14 +15,16 @@ internal static class AnalyzerVerifier
     public static async Task VerifyAsync<TAnalyzer>(string source, bool isCSharpV, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
     {
-        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = new()
-        {
-            TestCode = source,
-            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
-        };
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
 
-        if (isCSharpV)
-            Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyAsync<TAnalyzer>(string source, bool isCSharpV, DocumentationMode documentationMode, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, documentationMode);
 
         Test.ExpectedDiagnostics.AddRange(expected);
         await Test.RunAsync().ConfigureAwait(false);
@@ -48,4 +50,28 @@ internal static class AnalyzerVerifier
 
     public static DiagnosticResult Diagnostic(string id, int location, string message)
         => new DiagnosticResult(id, DiagnosticSeverity.Warning).WithLocation(location).WithMessage(message);
+
+    public static DiagnosticResult DiagnosticWithoutLocation(string id, string message)
+        => new DiagnosticResult(id, DiagnosticSeverity.Warning).WithMessage(message);
+
+    private static CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> CreateAnalyzerTest<TAnalyzer>(string source, bool isCSharpV, DocumentationMode documentationMode)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        if (isCSharpV)
+            Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
+
+        Test.SolutionTransforms.Add((solution, projectId) => WithDocumentationMode(solution, projectId, documentationMode));
+        return Test;
+    }
+
+    private static Solution WithDocumentationMode(Solution solution, ProjectId projectId, DocumentationMode documentationMode)
+        => solution.GetProject(projectId)?.ParseOptions is ParseOptions Options
+            ? solution.WithProjectParseOptions(projectId, Options.WithDocumentationMode(documentationMode))
+            : solution;
 }

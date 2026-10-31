@@ -80,6 +80,20 @@ internal static class Descriptors
         helpLinkUri: $"{HelpLinkBase}CSV1003.md");
 
     /// <summary>
+    /// The descriptor of CSV1004, a project built with the C#V compiler that does not generate its documentation file.
+    /// </summary>
+    public static readonly DiagnosticDescriptor DocumentationFileRequired = new(
+        "CSV1004",
+        LocalizedText.Create(nameof(Resources.CSV1004Title)),
+        LocalizedText.Create(nameof(Resources.CSV1004Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The project is built with the C#V compiler, but documentation comments are not parsed as XML, since GenerateDocumentationFile is not set to true. The C#V compiler then checks no condition, and the analyzer reports none of its diagnostics that examine documentation comments.",
+        helpLinkUri: $"{HelpLinkBase}CSV1004.md",
+        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
+
+    /// <summary>
     /// The descriptor of CSV2000, a contract tag on a member other than a method.
     /// </summary>
     public static readonly DiagnosticDescriptor ContractTagNotSupported = new(

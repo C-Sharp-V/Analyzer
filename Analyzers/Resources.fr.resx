@@ -189,6 +189,12 @@
   <data name="CSV1003Message" xml:space="preserve">
     <value>La méthode '{0}' déclare une variable locale 'result' mais retourne une autre expression</value>
   </data>
+  <data name="CSV1004Title" xml:space="preserve">
+    <value>Le compilateur C#V nécessite GenerateDocumentationFile</value>
+  </data>
+  <data name="CSV1004Message" xml:space="preserve">
+    <value>Le compilateur C#V ne vérifie les contrats que si 'GenerateDocumentationFile' vaut 'true'</value>
+  </data>
   <data name="CodeKindMethod" xml:space="preserve">
     <value>La méthode</value>
   </data>
