@@ -18,6 +18,11 @@ internal static class Descriptors
     public const string ContractsCategory = "Contracts";
 
     /// <summary>
+    /// The address of the folder that contains the help page of each diagnostic, a Markdown file named after its ID.
+    /// </summary>
+    public const string HelpLinkBase = "https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/";
+
+    /// <summary>
     /// The descriptor of CSV1000, an obsolete <c>&lt;exception&gt;</c> tag.
     /// </summary>
     public static readonly DiagnosticDescriptor ObsoleteExceptionTag = new(
@@ -26,7 +31,8 @@ internal static class Descriptors
         "Tag 'exception' for '{0}' is obsolete, use 'precondition' instead",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV1000.md");
 
     /// <summary>
     /// The descriptor of CSV1001, an exception that may be thrown but is not documented.
@@ -37,7 +43,8 @@ internal static class Descriptors
         "{0} '{1}' may throw '{2}', which is not documented",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV1001.md");
 
     /// <summary>
     /// The descriptor of CSV1002, a documented exception that cannot be thrown.
@@ -48,7 +55,8 @@ internal static class Descriptors
         "{0} '{1}' documents '{2}', which it cannot throw",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV1002.md");
 
     /// <summary>
     /// The descriptor of CSV2000, a contract tag on a member other than a method.
@@ -59,7 +67,8 @@ internal static class Descriptors
         "Tag '{0}' is not supported on {1} '{2}', only on methods",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2000.md");
 
     /// <summary>
     /// The descriptor of CSV2001, a malformed <c>&lt;precondition&gt;</c> tag.
@@ -70,7 +79,8 @@ internal static class Descriptors
         "Precondition {0}",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2001.md");
 
     /// <summary>
     /// The descriptor of CSV2002, an exception type that could not be resolved.
@@ -81,7 +91,8 @@ internal static class Descriptors
         "Precondition exception type '{0}' could not be resolved",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2002.md");
 
     /// <summary>
     /// The descriptor of CSV2003, an invalid exception type.
@@ -92,7 +103,8 @@ internal static class Descriptors
         "Precondition exception type '{0}' {1}",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2003.md");
 
     /// <summary>
     /// The descriptor of CSV2004, an invalid condition in a precondition.
@@ -103,7 +115,8 @@ internal static class Descriptors
         "Precondition '{0}' is not a valid condition",
         ContractsCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2004.md");
 
     /// <summary>
     /// The descriptor of CSV2005, a malformed <c>&lt;postcondition&gt;</c> tag.
@@ -114,7 +127,8 @@ internal static class Descriptors
         "Postcondition {0}",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2005.md");
 
     /// <summary>
     /// The descriptor of CSV2006, an invalid condition in a postcondition.
@@ -125,7 +139,8 @@ internal static class Descriptors
         "Postcondition '{0}' is not a valid condition",
         ContractsCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2006.md");
 
     /// <summary>
     /// The descriptor of CSV2007, a description that does not end with a period.
@@ -136,5 +151,6 @@ internal static class Descriptors
         "{0} description should end with a period",
         DocumentationCategory,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: $"{HelpLinkBase}CSV2007.md");
 }

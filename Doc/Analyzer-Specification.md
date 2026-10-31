@@ -37,23 +37,25 @@ Each diagnostic belongs to one of two categories:
 + `Documentation`, for diagnostics that check what an XML documentation comment states or how it is written.
 + `Contracts`, for diagnostics that check whether a code contract is valid.
 
-The following table lists the diagnostics with their category, their default severity, whether they have a code fix, and the compilers they run on, as described in [Recognizing The C#V Compiler](#recognizing-the-cv-compiler).
+The following table lists the diagnostics with their category, their default severity, whether they have a code fix, the compilers they run on, as described in [Recognizing The C#V Compiler](#recognizing-the-cv-compiler), and their help page.
 
-Diagnostic | Category | Severity | Code fix | Compilers
------------|----------|----------|----------|----------
-[CSV1000](#csv1000-tag-exception-is-obsolete) | Documentation | Warning | Yes | C#V only
-[CSV1001](#csv1001-method-may-throw-undocumented-exception) | Documentation | Warning | No | All
-[CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All
-[CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All
-[CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All
-[CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All
-[CSV2003](#csv2003-invalid-exception-type) | Documentation | Warning | No | All
-[CSV2004](#csv2004-invalid-condition-in-precondition) | Contracts | Warning | No | C#V only
-[CSV2005](#csv2005-malformed-postcondition) | Documentation | Warning | No | All
-[CSV2006](#csv2006-invalid-condition-in-postcondition) | Contracts | Warning | No | C#V only
-[CSV2007](#csv2007-description-should-end-with-a-period) | Documentation | Warning | No | All
+Diagnostic | Category | Severity | Code fix | Compilers | Help
+-----------|----------|----------|----------|----------|-----
+[CSV1000](#csv1000-tag-exception-is-obsolete) | Documentation | Warning | Yes | C#V only | [CSV1000.md](CSV1000.md)
+[CSV1001](#csv1001-method-may-throw-undocumented-exception) | Documentation | Warning | No | All | [CSV1001.md](CSV1001.md)
+[CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All | [CSV1002.md](CSV1002.md)
+[CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2000.md](CSV2000.md)
+[CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All | [CSV2001.md](CSV2001.md)
+[CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
+[CSV2003](#csv2003-invalid-exception-type) | Documentation | Warning | No | All | [CSV2003.md](CSV2003.md)
+[CSV2004](#csv2004-invalid-condition-in-precondition) | Contracts | Warning | No | C#V only | [CSV2004.md](CSV2004.md)
+[CSV2005](#csv2005-malformed-postcondition) | Documentation | Warning | No | All | [CSV2005.md](CSV2005.md)
+[CSV2006](#csv2006-invalid-condition-in-postcondition) | Contracts | Warning | No | C#V only | [CSV2006.md](CSV2006.md)
+[CSV2007](#csv2007-description-should-end-with-a-period) | Documentation | Warning | No | All | [CSV2007.md](CSV2007.md)
 
-[CSV3000](#csv3000-code-contract-error), a future diagnostic, will belong to the `Contracts` category.
+Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
+
+[CSV3000](#csv3000-code-contract-error), a future diagnostic, will belong to the `Contracts` category, and will have its help page.
 
 ## Data Model
 
@@ -164,15 +166,15 @@ In the messages of these two diagnostics, the code is named after its kind and n
 
 This diagnostic is reported for any `<exception>` tag of a method for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as constructors, since `<precondition>` is supported on methods only. It is reported on the `cref` attribute.
 
-````cs
+```cs
 /// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
-````
+```
 
 A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute value becomes the `exception` attribute value, and the description is kept unchanged. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
 
-````cs
+```cs
 /// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
-````
+```
 
 ### CSV1001: `Method may throw undocumented exception`
 
@@ -192,7 +194,7 @@ The `<inheritdoc>` tag is not resolved: an exception documented only in the inhe
 
 The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
 
-````cs
+```cs
 /// <summary>Reads the content of a file.</summary>
 public static string Read(string path)
 {
@@ -201,7 +203,7 @@ public static string Read(string path)
 
     return File.ReadAllText(path);
 }
-````
+```
 
 Exceptions `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, are ignored. They are not checked to see if documented, thrown, or caught. In methods, but not in constructors, `ArgumentException` and any exception that derives from it are ignored in the same way.
 
@@ -226,11 +228,11 @@ This diagnostic is reported on the `cref` attribute of each `<exception>` tag th
 
 It is not reported for a method without a body, such as an abstract method, a method of an interface without a default implementation, or an `extern` method: the exceptions it documents are thrown by implementations that the analyzer does not see. For a partial method, the code is the code of its implementation.
 
-````cs
+```cs
 /// <summary>Computes the sum of two values.</summary>
 /// <exception cref="System.IO.FileNotFoundException">The file does not exist.</exception> // CSV1002: Method 'Sum' documents 'FileNotFoundException', which it cannot throw
 public static int Sum(int a, int b) => a + b;
-````
+```
 
 In this rule, a *call* is any code that runs a member, explicitly or implicitly:
 + Method invocations, including extension methods, local functions and lambdas.
@@ -300,10 +302,10 @@ This diagnostic is reported in any `<precondition>` or `<postcondition>` tag tha
 
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 
-````cs
+```cs
 /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on constructor 'RecordList', only on methods
 public RecordList(int count)
-````
+```
 
 ### CSV2001: `Malformed precondition`
 
@@ -311,11 +313,11 @@ This diagnostic is reported in any `<precondition>` tag that is malformed, accor
 
 When this diagnostic is reported for a tag, [CSV2002](#csv2002-exception-type-could-not-be-resolved), [CSV2003](#csv2003-invalid-exception-type) and [CSV2004](#csv2004-invalid-condition-in-precondition) are not reported for that tag.
 
-````cs
+```cs
 /// <precondition exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition is missing the 'condition' attribute
 /// <precondition condition="x is not null">x must not be null.</precondition> // CSV2001: Precondition is missing the 'exception' attribute
 /// <precondition condtion="x is not null" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition has an unknown 'condtion' attribute
-````
+```
 
 In the last example, the `condition` attribute is also missing, but only the first problem is reported.
 
@@ -323,35 +325,35 @@ In the last example, the `condition` attribute is also missing, but only the fir
 
 This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value could not be resolved as a type. It is reported on the `exception` attribute.
 
-````cs
+```cs
 /// <precondition condition="x is not null" exception="SomeException">x must not be null.</precondition> // CSV2002: Precondition exception type 'SomeException' could not be resolved
-````
+```
 
 ### CSV2003: `Invalid exception type`
 
 This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it. It is reported on the `exception` attribute.
 
-````cs
+```cs
 /// <precondition condition="x is not null" exception="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
-````
+```
 
 It is also reported when the type is less accessible than the method, taking the accessibility of containing types into account, since a client of the method could not see or catch the exception.
 
-````cs
+```cs
 internal class InvalidCountException : ArgumentException { ... }
 
 /// <precondition condition="count >= 0" exception="InvalidCountException">The count must not be negative.</precondition> // CSV2003: Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'
 public static void ReadRecords(int count)
-````
+```
 
 ### CSV2004: `Invalid condition in precondition`
 
 This diagnostic is reported for any `<precondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section. It is reported on the `condition` attribute.
 
-````cs
+```cs
 /// <precondition condition="x is whatever" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2004: Precondition 'x is whatever' is not a valid condition
 /// <precondition condition="count++ > 0" exception="System.ArgumentOutOfRangeException">The count must be positive.</precondition> // CSV2004: Precondition 'count++ > 0' is not a valid condition
-````
+```
 
 ### CSV2005: `Malformed postcondition`
 
@@ -359,18 +361,18 @@ This diagnostic is reported in any `<postcondition>` tag that is malformed, acco
 
 When this diagnostic is reported for a tag, [CSV2006](#csv2006-invalid-condition-in-postcondition) is not reported for that tag.
 
-````cs
+```cs
 /// <postcondition>The result is not negative.</postcondition> // CSV2005: Postcondition is missing the 'condition' attribute
 /// <postcondition condition="result >= 0" exception="System.ArgumentException">The result is not negative.</postcondition> // CSV2005: Postcondition has an unknown 'exception' attribute
-````
+```
 
 ### CSV2006: `Invalid condition in postcondition`
 
 This diagnostic is reported for any `<postcondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section. It is reported on the `condition` attribute.
 
-````cs
+```cs
 /// <postcondition condition="result is whatever">result must not be null.</postcondition> // CSV2006: Postcondition 'result is whatever' is not a valid condition
-````
+```
 
 Postconditions can use the `result` keyword for the return value, as described in [Condition Validity](#condition-validity), and are treated slightly differently than preconditions, hence the separate diagnostic.
 
@@ -378,9 +380,9 @@ Postconditions can use the `result` keyword for the return value, as described i
 
 This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional. It is reported on the name of the tag in its start tag.
 
-````cs
+```cs
 /// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
-````
+```
 
 ### Malformed Contract Tags
 
