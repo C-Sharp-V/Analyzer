@@ -193,11 +193,13 @@ The type of the exception is the static type of the thrown expression. If that t
 
 `throw` statements and expressions inside a lambda, an anonymous method or a local function are not considered for the enclosing method, since they run only when the function is invoked, and [CSV1001](#csv1001-method-may-throw-undocumented-exception) does not follow calls.
 
+Unreachable `throw` statements and expressions are not considered either, since they never run. A `throw` statement is unreachable when its start point is, according to the C# rules of reachability, such as after a `return` statement or in the body of `if (false)`. A `throw` expression is unreachable when the statement that contains it is. A `throw` expression outside a statement, such as in a field initializer, an expression body or the base call of a primary constructor, runs whenever the code runs.
+
 An exception can escape the method unless a `catch` clause stops it, according to the [Exception Escape](#exception-escape) rules below.
 
 The `<inheritdoc>` tag is not resolved: an exception documented only in the inherited documentation is reported as undocumented.
 
-The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
+The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first reachable `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
 
 ```cs
 /// <summary>Reads the content of a file.</summary>

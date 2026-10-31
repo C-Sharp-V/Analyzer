@@ -93,6 +93,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
                 DocumentedTypeList.Any(type => TypeHelper.IsOrDerivesFrom(Thrown, type)) ||
                 ReportedTypeSet.Contains(Thrown) ||
                 !ExceptionEscape.CanEscape(Models, Throw.Syntax, Thrown, context.CancellationToken) ||
+                !IsReachable(Models, Throw.Syntax) ||
                 !ReportedTypeSet.Add(Thrown))
             {
                 continue;
@@ -107,4 +108,10 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
                      .OfType<IOperation>()
                      .SelectMany(OperationWalker.GetOperations)
                      .OfType<IThrowOperation>();
+
+    // A throw that cannot be reached throws nothing. A throw expression outside a statement, such as in an initializer, runs whenever the code runs.
+    private static bool IsReachable(SemanticModelProvider models, SyntaxNode node)
+        => node.FirstAncestorOrSelf<StatementSyntax>() is not StatementSyntax Statement ||
+           models.GetModel(Statement.SyntaxTree).AnalyzeControlFlow(Statement) is not ControlFlowAnalysis Analysis ||
+           Analysis.StartPointIsReachable;
 }

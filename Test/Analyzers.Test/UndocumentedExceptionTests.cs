@@ -463,7 +463,7 @@ internal sealed class UndocumentedExceptionTests
     }
 
     [Test]
-    public async Task TestReportsUnreachableRethrowInsteadOfCaughtThrow()
+    public async Task TestIgnoresUnreachableRethrow()
     {
         const string Source = """
             using System.IO;
@@ -483,8 +483,56 @@ internal sealed class UndocumentedExceptionTests
                     catch (IOException)
                     {
                         return;
-                        {|#0:throw;|}
+                        throw;
                     }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("if (false) throw new IOException(\"The file is invalid.\");")]
+    [TestCase("return; throw new IOException(\"The file is invalid.\");")]
+    [TestCase("return; _ = path ?? throw new IOException(\"The path is null.\");")]
+    public async Task TestIgnoresUnreachableThrow(string body)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsReachableThrowAfterUnreachableThrow()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static void Check(string path)
+                {
+                    if (false)
+                        throw new IOException("The file is invalid.");
+
+                    if (!File.Exists(path))
+                        {|#0:throw new IOException("The file does not exist.");|}
                 }
             }
             """;
@@ -493,6 +541,27 @@ internal sealed class UndocumentedExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowInExpressionBody()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Gets a path.</summary>
+                public static string Get(string path) => path ?? {|#0:throw new IOException("The path is null.")|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Get' may throw 'IOException', which is not documented")).ConfigureAwait(false);
     }
 
     [Test]
