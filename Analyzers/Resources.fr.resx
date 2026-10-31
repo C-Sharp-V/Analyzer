@@ -270,6 +270,9 @@
   <data name="MemberKindDelegate" xml:space="preserve">
     <value>le délégué</value>
   </data>
+  <data name="MemberKindExtensionBlock" xml:space="preserve">
+    <value>le bloc d'extension</value>
+  </data>
   <data name="MemberKindMember" xml:space="preserve">
     <value>le membre</value>
   </data>

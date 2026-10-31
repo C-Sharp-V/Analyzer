@@ -35,6 +35,7 @@ public sealed partial class ContractTagAnalyzer
             InterfaceDeclarationSyntax Interface => (MemberKind(nameof(Resources.MemberKindInterface)), Interface.Identifier.ValueText),
             EnumDeclarationSyntax Enum => (MemberKind(nameof(Resources.MemberKindEnum)), Enum.Identifier.ValueText),
             DelegateDeclarationSyntax Delegate => (MemberKind(nameof(Resources.MemberKindDelegate)), Delegate.Identifier.ValueText),
+            ExtensionBlockDeclarationSyntax Extension => (MemberKind(nameof(Resources.MemberKindExtensionBlock)), GetReceiverTypeName(Extension)),
             _ => (MemberKind(nameof(Resources.MemberKindMember)), model.GetDeclaredSymbol(member)?.Name ?? string.Empty),
         };
 
@@ -43,4 +44,8 @@ public sealed partial class ContractTagAnalyzer
 
     private static string GetFirstVariableName(VariableDeclarationSyntax declaration)
         => declaration.Variables.Count > 0 ? declaration.Variables[0].Identifier.ValueText : string.Empty;
+
+    // An extension block has no name, and is identified by the type of its receiver, which a receiver always has even without a parameter name.
+    private static string GetReceiverTypeName(ExtensionBlockDeclarationSyntax extension)
+        => extension.ParameterList is { Parameters.Count: > 0 } List ? List.Parameters[0].Type?.ToString() ?? string.Empty : string.Empty;
 }

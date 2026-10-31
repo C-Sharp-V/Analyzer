@@ -83,6 +83,30 @@ internal sealed class ContractTagNotSupportedTests
             AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on {kind} '{name}', only on methods")).ConfigureAwait(false);
     }
 
+    [TestCase("extension(string text)", "public int Size => text.Length;", "string")]
+    [TestCase("extension(string)", "public static int Zero => 0;", "string")]
+    [TestCase("extension<T>(System.Collections.Generic.IEnumerable<T> items)", "public bool IsEmpty => !System.Linq.Enumerable.Any(items);", "System.Collections.Generic.IEnumerable<T>")]
+    public async Task TestReportsPreconditionOnExtensionBlock(string declaration, string member, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Extensions
+            {
+                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                {{declaration}}
+                {
+                    {{member}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on extension block '{name}', only on methods")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsPreconditionOnEnumMember()
     {

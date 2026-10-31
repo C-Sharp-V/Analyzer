@@ -338,7 +338,7 @@ When [CSV2004](#csv2004-invalid-condition-in-precondition) or [CSV2006](#csv2006
 
 ### CSV2000: `Contract tag not supported on this member`
 
-This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`.
+This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, an extension block, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`. An extension block has no name, and the message names it after the type of its receiver, such as `extension block 'string'`.
 
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 

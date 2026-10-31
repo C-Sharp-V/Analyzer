@@ -165,6 +165,9 @@
   <data name="MemberKindDelegate" xml:space="preserve">
     <value>delegate</value>
   </data>
+  <data name="MemberKindExtensionBlock" xml:space="preserve">
+    <value>extension block</value>
+  </data>
   <data name="MemberKindMember" xml:space="preserve">
     <value>member</value>
   </data>
