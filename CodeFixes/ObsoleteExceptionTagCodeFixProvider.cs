@@ -18,8 +18,6 @@ using Microsoft.CodeAnalysis.Text;
 [Shared]
 public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
 {
-    private const string Title = "Convert to precondition";
-
     /// <inheritdoc/>
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = [Descriptors.ObsoleteExceptionTag.Id];
 
@@ -41,7 +39,7 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
                 continue;
 
             CodeAction Action = CodeAction.Create(
-                Title,
+                Resources.ObsoleteExceptionTagTitle,
                 cancellationToken => ConvertToPreconditionAsync(Document, Attribute, cancellationToken),
                 equivalenceKey: nameof(ObsoleteExceptionTagCodeFixProvider));
 

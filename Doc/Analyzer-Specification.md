@@ -55,6 +55,8 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
 
+The titles and messages of the diagnostics, and the title of the code fix, are read from resource files, so that Visual Studio shows them in the language of its user interface. English is the default language, used for any other language, and French (`fr`) is also provided, for every French culture. The words inserted in a message, such as the kind of member, are translated with it. The messages quoted in this specification are the English ones. The help pages are in English only, and the help link is the same in every language.
+
 [CSV3000](#csv3000-code-contract-error), a future diagnostic, will belong to the `Contracts` category, and will have its help page.
 
 ## Data Model

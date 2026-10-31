@@ -12,31 +12,34 @@ public sealed partial class ContractTagAnalyzer
 {
     private static void ReportNotSupported(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, ContractTag tag)
     {
-        GetKindAndName(context.SemanticModel, member, out string Kind, out string Name);
+        GetKindAndName(context.SemanticModel, member, out LocalizableString Kind, out string Name);
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.ContractTagNotSupported, tag.Name.GetLocation(), tag.Name.LocalName.ValueText, Kind, Name));
     }
 
-    private static void GetKindAndName(SemanticModel model, MemberDeclarationSyntax member, out string kind, out string name)
+    private static void GetKindAndName(SemanticModel model, MemberDeclarationSyntax member, out LocalizableString kind, out string name)
         => (kind, name) = member switch
         {
-            ConstructorDeclarationSyntax Constructor => ("constructor", Constructor.Identifier.ValueText),
-            DestructorDeclarationSyntax Destructor => ("finalizer", Destructor.Identifier.ValueText),
-            OperatorDeclarationSyntax Operator => ("operator", Operator.OperatorToken.ValueText),
-            ConversionOperatorDeclarationSyntax Conversion => ("conversion operator", Conversion.Type.ToString()),
-            PropertyDeclarationSyntax Property => ("property", Property.Identifier.ValueText),
-            IndexerDeclarationSyntax Indexer => ("indexer", Indexer.ThisKeyword.ValueText),
-            EventDeclarationSyntax Event => ("event", Event.Identifier.ValueText),
-            EventFieldDeclarationSyntax EventField => ("event", GetFirstVariableName(EventField.Declaration)),
-            FieldDeclarationSyntax Field => ("field", GetFirstVariableName(Field.Declaration)),
-            EnumMemberDeclarationSyntax EnumMember => ("enum member", EnumMember.Identifier.ValueText),
-            RecordDeclarationSyntax Record => (Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? "record struct" : "record", Record.Identifier.ValueText),
-            ClassDeclarationSyntax Class => ("class", Class.Identifier.ValueText),
-            StructDeclarationSyntax Struct => ("struct", Struct.Identifier.ValueText),
-            InterfaceDeclarationSyntax Interface => ("interface", Interface.Identifier.ValueText),
-            EnumDeclarationSyntax Enum => ("enum", Enum.Identifier.ValueText),
-            DelegateDeclarationSyntax Delegate => ("delegate", Delegate.Identifier.ValueText),
-            _ => ("member", model.GetDeclaredSymbol(member)?.Name ?? string.Empty),
+            ConstructorDeclarationSyntax Constructor => (MemberKind(nameof(Resources.MemberKindConstructor)), Constructor.Identifier.ValueText),
+            DestructorDeclarationSyntax Destructor => (MemberKind(nameof(Resources.MemberKindFinalizer)), Destructor.Identifier.ValueText),
+            OperatorDeclarationSyntax Operator => (MemberKind(nameof(Resources.MemberKindOperator)), Operator.OperatorToken.ValueText),
+            ConversionOperatorDeclarationSyntax Conversion => (MemberKind(nameof(Resources.MemberKindConversionOperator)), Conversion.Type.ToString()),
+            PropertyDeclarationSyntax Property => (MemberKind(nameof(Resources.MemberKindProperty)), Property.Identifier.ValueText),
+            IndexerDeclarationSyntax Indexer => (MemberKind(nameof(Resources.MemberKindIndexer)), Indexer.ThisKeyword.ValueText),
+            EventDeclarationSyntax Event => (MemberKind(nameof(Resources.MemberKindEvent)), Event.Identifier.ValueText),
+            EventFieldDeclarationSyntax EventField => (MemberKind(nameof(Resources.MemberKindEvent)), GetFirstVariableName(EventField.Declaration)),
+            FieldDeclarationSyntax Field => (MemberKind(nameof(Resources.MemberKindField)), GetFirstVariableName(Field.Declaration)),
+            EnumMemberDeclarationSyntax EnumMember => (MemberKind(nameof(Resources.MemberKindEnumMember)), EnumMember.Identifier.ValueText),
+            RecordDeclarationSyntax Record => (MemberKind(Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? nameof(Resources.MemberKindRecordStruct) : nameof(Resources.MemberKindRecord)), Record.Identifier.ValueText),
+            ClassDeclarationSyntax Class => (MemberKind(nameof(Resources.MemberKindClass)), Class.Identifier.ValueText),
+            StructDeclarationSyntax Struct => (MemberKind(nameof(Resources.MemberKindStruct)), Struct.Identifier.ValueText),
+            InterfaceDeclarationSyntax Interface => (MemberKind(nameof(Resources.MemberKindInterface)), Interface.Identifier.ValueText),
+            EnumDeclarationSyntax Enum => (MemberKind(nameof(Resources.MemberKindEnum)), Enum.Identifier.ValueText),
+            DelegateDeclarationSyntax Delegate => (MemberKind(nameof(Resources.MemberKindDelegate)), Delegate.Identifier.ValueText),
+            _ => (MemberKind(nameof(Resources.MemberKindMember)), model.GetDeclaredSymbol(member)?.Name ?? string.Empty),
         };
+
+    private static LocalizableResourceString MemberKind(string resourceName)
+        => LocalizedText.Create(resourceName);
 
     private static string GetFirstVariableName(VariableDeclarationSyntax declaration)
         => declaration.Variables.Count > 0 ? declaration.Variables[0].Identifier.ValueText : string.Empty;

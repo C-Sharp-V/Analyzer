@@ -53,9 +53,9 @@ internal sealed record ContractTag(DocumentationTag Tag)
     public bool IsPrecondition => Tag.LocalName == PreconditionName;
 
     /// <summary>
-    /// Gets the name of the tag as it begins a diagnostic message.
+    /// Gets the name of the tag as it appears in a diagnostic message, in the language of the message.
     /// </summary>
-    public string DisplayName => IsPrecondition ? "Precondition" : "Postcondition";
+    public LocalizableString DisplayName => LocalizedText.Create(IsPrecondition ? nameof(Resources.TagNamePrecondition) : nameof(Resources.TagNamePostcondition));
 
     /// <summary>
     /// Gets the names of the attributes that the tag requires, which are also the only ones it allows.

@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CSV1000Title" xml:space="preserve">
+    <value>Tag &lt;exception&gt; is obsolete</value>
+  </data>
+  <data name="CSV1000Message" xml:space="preserve">
+    <value>Tag 'exception' for '{0}' is obsolete, use 'precondition' instead</value>
+  </data>
+  <data name="CSV1001Title" xml:space="preserve">
+    <value>Method may throw undocumented exception</value>
+  </data>
+  <data name="CSV1001Message" xml:space="preserve">
+    <value>{0} '{1}' may throw '{2}', which is not documented</value>
+  </data>
+  <data name="CSV1002Title" xml:space="preserve">
+    <value>Method is documenting an exception it cannot throw</value>
+  </data>
+  <data name="CSV1002Message" xml:space="preserve">
+    <value>{0} '{1}' documents '{2}', which it cannot throw</value>
+  </data>
+  <data name="CSV2000Title" xml:space="preserve">
+    <value>Contract tag not supported on this member</value>
+  </data>
+  <data name="CSV2000Message" xml:space="preserve">
+    <value>Tag '{0}' is not supported on {1} '{2}', only on methods</value>
+  </data>
+  <data name="CSV2001Title" xml:space="preserve">
+    <value>Malformed precondition</value>
+  </data>
+  <data name="CSV2001Message" xml:space="preserve">
+    <value>Precondition {0}</value>
+  </data>
+  <data name="CSV2002Title" xml:space="preserve">
+    <value>Exception type could not be resolved</value>
+  </data>
+  <data name="CSV2002Message" xml:space="preserve">
+    <value>Precondition exception type '{0}' could not be resolved</value>
+  </data>
+  <data name="CSV2003Title" xml:space="preserve">
+    <value>Invalid exception type</value>
+  </data>
+  <data name="CSV2003Message" xml:space="preserve">
+    <value>Precondition exception type '{0}' {1}</value>
+  </data>
+  <data name="CSV2004Title" xml:space="preserve">
+    <value>Invalid condition in precondition</value>
+  </data>
+  <data name="CSV2004Message" xml:space="preserve">
+    <value>Precondition '{0}' is not a valid condition</value>
+  </data>
+  <data name="CSV2005Title" xml:space="preserve">
+    <value>Malformed postcondition</value>
+  </data>
+  <data name="CSV2005Message" xml:space="preserve">
+    <value>Postcondition {0}</value>
+  </data>
+  <data name="CSV2006Title" xml:space="preserve">
+    <value>Invalid condition in postcondition</value>
+  </data>
+  <data name="CSV2006Message" xml:space="preserve">
+    <value>Postcondition '{0}' is not a valid condition</value>
+  </data>
+  <data name="CSV2007Title" xml:space="preserve">
+    <value>Description should end with a period</value>
+  </data>
+  <data name="CSV2007Message" xml:space="preserve">
+    <value>{0} description should end with a period</value>
+  </data>
+  <data name="CodeKindMethod" xml:space="preserve">
+    <value>Method</value>
+  </data>
+  <data name="CodeKindConstructor" xml:space="preserve">
+    <value>Constructor</value>
+  </data>
+  <data name="CodeKindClass" xml:space="preserve">
+    <value>Class</value>
+  </data>
+  <data name="CodeKindRecord" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="CodeKindRecordStruct" xml:space="preserve">
+    <value>Record struct</value>
+  </data>
+  <data name="CodeKindStruct" xml:space="preserve">
+    <value>Struct</value>
+  </data>
+  <data name="CodeKindInterface" xml:space="preserve">
+    <value>Interface</value>
+  </data>
+  <data name="CodeKindEnum" xml:space="preserve">
+    <value>Enum</value>
+  </data>
+  <data name="CodeKindDelegate" xml:space="preserve">
+    <value>Delegate</value>
+  </data>
+  <data name="MemberKindConstructor" xml:space="preserve">
+    <value>constructor</value>
+  </data>
+  <data name="MemberKindFinalizer" xml:space="preserve">
+    <value>finalizer</value>
+  </data>
+  <data name="MemberKindOperator" xml:space="preserve">
+    <value>operator</value>
+  </data>
+  <data name="MemberKindConversionOperator" xml:space="preserve">
+    <value>conversion operator</value>
+  </data>
+  <data name="MemberKindProperty" xml:space="preserve">
+    <value>property</value>
+  </data>
+  <data name="MemberKindIndexer" xml:space="preserve">
+    <value>indexer</value>
+  </data>
+  <data name="MemberKindEvent" xml:space="preserve">
+    <value>event</value>
+  </data>
+  <data name="MemberKindField" xml:space="preserve">
+    <value>field</value>
+  </data>
+  <data name="MemberKindEnumMember" xml:space="preserve">
+    <value>enum member</value>
+  </data>
+  <data name="MemberKindRecord" xml:space="preserve">
+    <value>record</value>
+  </data>
+  <data name="MemberKindRecordStruct" xml:space="preserve">
+    <value>record struct</value>
+  </data>
+  <data name="MemberKindClass" xml:space="preserve">
+    <value>class</value>
+  </data>
+  <data name="MemberKindStruct" xml:space="preserve">
+    <value>struct</value>
+  </data>
+  <data name="MemberKindInterface" xml:space="preserve">
+    <value>interface</value>
+  </data>
+  <data name="MemberKindEnum" xml:space="preserve">
+    <value>enum</value>
+  </data>
+  <data name="MemberKindDelegate" xml:space="preserve">
+    <value>delegate</value>
+  </data>
+  <data name="MemberKindMember" xml:space="preserve">
+    <value>member</value>
+  </data>
+  <data name="TagNamePrecondition" xml:space="preserve">
+    <value>Precondition</value>
+  </data>
+  <data name="TagNamePostcondition" xml:space="preserve">
+    <value>Postcondition</value>
+  </data>
+  <data name="MalformedUnknownAttribute" xml:space="preserve">
+    <value>has an unknown '{0}' attribute</value>
+  </data>
+  <data name="MalformedMissingAttribute" xml:space="preserve">
+    <value>is missing the '{0}' attribute</value>
+  </data>
+  <data name="ExceptionTypeNotArgumentException" xml:space="preserve">
+    <value>does not derive from 'ArgumentException'</value>
+  </data>
+  <data name="ExceptionTypeLessAccessible" xml:space="preserve">
+    <value>is less accessible than method '{0}'</value>
+  </data>
+</root>

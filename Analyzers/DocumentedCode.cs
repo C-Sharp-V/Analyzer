@@ -12,13 +12,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <summary>
 /// Represents the code that a documentation comment documents: a method, a constructor, a primary constructor, or nothing for a type without a primary constructor.
 /// </summary>
-/// <param name="Kind">The kind of code, as it begins a diagnostic message, such as <c>Method</c>.</param>
+/// <param name="Kind">The kind of code, as it begins a diagnostic message in the language of the message, such as <c>Method</c>.</param>
 /// <param name="Name">The name of the method, or of the type for a constructor or a type.</param>
 /// <param name="IsConstructor">Whether the code is the code of a constructor.</param>
 /// <param name="Roots">The syntax nodes that contain the code, such as the declaration of a method or the initializers of fields.</param>
 /// <param name="ImplicitBaseConstructor">The base constructor that the code calls implicitly, if any.</param>
 [DebuggerDisplay("{Kind,nq} {Name,nq}")]
-internal sealed record DocumentedCode(string Kind, string Name, bool IsConstructor, ImmutableArray<SyntaxNode> Roots, IMethodSymbol? ImplicitBaseConstructor)
+internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool IsConstructor, ImmutableArray<SyntaxNode> Roots, IMethodSymbol? ImplicitBaseConstructor)
 {
     /// <summary>
     /// Gets the documented code of a declaration.
@@ -43,7 +43,7 @@ internal sealed record DocumentedCode(string Kind, string Name, bool IsConstruct
 
         return CodeDeclaration is null
             ? null
-            : new DocumentedCode("Method", method.Identifier.ValueText, IsConstructor: false, [CodeDeclaration], ImplicitBaseConstructor: null);
+            : new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindMethod)), method.Identifier.ValueText, IsConstructor: false, [CodeDeclaration], ImplicitBaseConstructor: null);
     }
 
     // The documentation of a partial method is on its definition, and the code in its implementation.
@@ -70,7 +70,7 @@ internal sealed record DocumentedCode(string Kind, string Name, bool IsConstruct
         if (constructor.Initializer is null)
             ImplicitBaseConstructor = GetImplicitBaseConstructor(Symbol.ContainingType);
 
-        return new DocumentedCode("Constructor", constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
     }
 
     private static DocumentedCode? CreateForType(MemberDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
@@ -93,7 +93,7 @@ internal sealed record DocumentedCode(string Kind, string Name, bool IsConstruct
 
         RootList.AddRange(GetInstanceInitializers(Type, cancellationToken));
 
-        return new DocumentedCode("Constructor", Type.Name, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), Type.Name, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
     }
 
     private static List<TypeDeclarationSyntax> GetPrimaryConstructorDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
@@ -101,14 +101,14 @@ internal sealed record DocumentedCode(string Kind, string Name, bool IsConstruct
                                              .OfType<TypeDeclarationSyntax>()
                                              .Where(declaration => declaration.ParameterList is not null)];
 
-    private static string GetTypeKind(MemberDeclarationSyntax declaration) => declaration switch
+    private static LocalizableResourceString GetTypeKind(MemberDeclarationSyntax declaration) => declaration switch
     {
-        RecordDeclarationSyntax Record => Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? "Record struct" : "Record",
-        StructDeclarationSyntax => "Struct",
-        InterfaceDeclarationSyntax => "Interface",
-        EnumDeclarationSyntax => "Enum",
-        DelegateDeclarationSyntax => "Delegate",
-        _ => "Class",
+        RecordDeclarationSyntax Record => LocalizedText.Create(Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? nameof(Resources.CodeKindRecordStruct) : nameof(Resources.CodeKindRecord)),
+        StructDeclarationSyntax => LocalizedText.Create(nameof(Resources.CodeKindStruct)),
+        InterfaceDeclarationSyntax => LocalizedText.Create(nameof(Resources.CodeKindInterface)),
+        EnumDeclarationSyntax => LocalizedText.Create(nameof(Resources.CodeKindEnum)),
+        DelegateDeclarationSyntax => LocalizedText.Create(nameof(Resources.CodeKindDelegate)),
+        _ => LocalizedText.Create(nameof(Resources.CodeKindClass)),
     };
 
     private static IEnumerable<SyntaxNode> GetInstanceInitializers(INamedTypeSymbol type, CancellationToken cancellationToken)

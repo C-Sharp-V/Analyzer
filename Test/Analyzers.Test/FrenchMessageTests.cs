@@ -1,0 +1,142 @@
+extern alias Analyzers;
+
+namespace CSharpV.Analyzers.Test;
+
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using NUnit.Framework;
+using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
+using UndocumentedExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UndocumentedExceptionAnalyzer;
+
+[TestFixture]
+[SetUICulture("fr-FR")]
+internal sealed class FrenchMessageTests
+{
+    [Test]
+    public void TestTitleIsTranslated()
+    {
+        DiagnosticDescriptor Descriptor = new UndocumentedExceptionAnalyzer().SupportedDiagnostics.Single();
+
+        Assert.That(Descriptor.Title.ToString(new CultureInfo("fr-FR")), Is.EqualTo("Une méthode peut lever une exception non documentée"));
+    }
+
+    [Test]
+    public async Task TestUndocumentedExceptionInMethod()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Reads the content of a file.</summary>
+                public static string Read(string path)
+                {
+                    if (!File.Exists(path))
+                        {|#0:throw new IOException("The file does not exist.");|}
+
+                    return File.ReadAllText(path);
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV1001", 0, "La méthode 'Read' peut lever l'exception 'IOException', qui n'est pas documentée")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestPreconditionOnConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <{|#0:precondition|} condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                public RecordList(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2000", 0, "La balise 'precondition' n'est pas prise en charge sur le constructeur 'RecordList' mais uniquement sur les méthodes")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestMissingCondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <{|#0:precondition|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2001", 0, "La précondition n'a pas l'attribut 'condition'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestExceptionTypeLessAccessibleThanMethod()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            internal class InvalidCountException : ArgumentException
+            {
+            }
+
+            public static class Records
+            {
+                /// <precondition condition="count >= 0" {|#0:exception="InvalidCountException"|}>The count must not be negative.</precondition>
+                public static void ReadRecords(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2003", 0, "Le type d'exception 'InvalidCountException' de la précondition est moins accessible que la méthode 'ReadRecords'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestDescriptionWithoutPeriod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <{|#0:postcondition|} condition="true">The check always succeeds</postcondition>
+                public static bool Check()
+                {
+                    return true;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2007", 0, "La description de la postcondition devrait se terminer par un point")).ConfigureAwait(false);
+    }
+}

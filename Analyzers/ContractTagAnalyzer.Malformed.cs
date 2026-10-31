@@ -20,7 +20,7 @@ public sealed partial class ContractTagAnalyzer
             if (Attribute.Name.Prefix is null && Array.IndexOf(RequiredNameList, Attribute.Name.LocalName.ValueText) >= 0)
                 continue;
 
-            context.ReportDiagnostic(Diagnostic.Create(Descriptor, Attribute.GetLocation(), $"has an unknown '{Attribute.Name}' attribute"));
+            context.ReportDiagnostic(Diagnostic.Create(Descriptor, Attribute.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedUnknownAttribute), Attribute.Name.ToString())));
             return true;
         }
 
@@ -29,7 +29,7 @@ public sealed partial class ContractTagAnalyzer
             if (tag.FindAttribute(Name) is not null)
                 continue;
 
-            context.ReportDiagnostic(Diagnostic.Create(Descriptor, tag.Name.GetLocation(), $"is missing the '{Name}' attribute"));
+            context.ReportDiagnostic(Diagnostic.Create(Descriptor, tag.Name.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedMissingAttribute), Name)));
             return true;
         }
 

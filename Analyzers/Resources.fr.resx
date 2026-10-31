@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CSV1000Title" xml:space="preserve">
+    <value>La balise &lt;exception&gt; est obsolète</value>
+  </data>
+  <data name="CSV1000Message" xml:space="preserve">
+    <value>La balise 'exception' pour '{0}' est obsolète, utilisez 'precondition' à la place</value>
+  </data>
+  <data name="CSV1001Title" xml:space="preserve">
+    <value>Une méthode peut lever une exception non documentée</value>
+  </data>
+  <data name="CSV1001Message" xml:space="preserve">
+    <value>{0} '{1}' peut lever l'exception '{2}', qui n'est pas documentée</value>
+  </data>
+  <data name="CSV1002Title" xml:space="preserve">
+    <value>Une méthode documente une exception qu'elle ne peut pas lever</value>
+  </data>
+  <data name="CSV1002Message" xml:space="preserve">
+    <value>{0} '{1}' documente l'exception '{2}' sans pouvoir la lever</value>
+  </data>
+  <data name="CSV2000Title" xml:space="preserve">
+    <value>Balise de contrat non prise en charge sur ce membre</value>
+  </data>
+  <data name="CSV2000Message" xml:space="preserve">
+    <value>La balise '{0}' n'est pas prise en charge sur {1} '{2}' mais uniquement sur les méthodes</value>
+  </data>
+  <data name="CSV2001Title" xml:space="preserve">
+    <value>Précondition mal formée</value>
+  </data>
+  <data name="CSV2001Message" xml:space="preserve">
+    <value>La précondition {0}</value>
+  </data>
+  <data name="CSV2002Title" xml:space="preserve">
+    <value>Le type d'exception n'a pas pu être résolu</value>
+  </data>
+  <data name="CSV2002Message" xml:space="preserve">
+    <value>Le type d'exception '{0}' de la précondition n'a pas pu être résolu</value>
+  </data>
+  <data name="CSV2003Title" xml:space="preserve">
+    <value>Type d'exception non valide</value>
+  </data>
+  <data name="CSV2003Message" xml:space="preserve">
+    <value>Le type d'exception '{0}' de la précondition {1}</value>
+  </data>
+  <data name="CSV2004Title" xml:space="preserve">
+    <value>Condition non valide dans la précondition</value>
+  </data>
+  <data name="CSV2004Message" xml:space="preserve">
+    <value>La précondition '{0}' n'est pas une condition valide</value>
+  </data>
+  <data name="CSV2005Title" xml:space="preserve">
+    <value>Postcondition mal formée</value>
+  </data>
+  <data name="CSV2005Message" xml:space="preserve">
+    <value>La postcondition {0}</value>
+  </data>
+  <data name="CSV2006Title" xml:space="preserve">
+    <value>Condition non valide dans la postcondition</value>
+  </data>
+  <data name="CSV2006Message" xml:space="preserve">
+    <value>La postcondition '{0}' n'est pas une condition valide</value>
+  </data>
+  <data name="CSV2007Title" xml:space="preserve">
+    <value>La description devrait se terminer par un point</value>
+  </data>
+  <data name="CSV2007Message" xml:space="preserve">
+    <value>La description de {0} devrait se terminer par un point</value>
+  </data>
+  <data name="CodeKindMethod" xml:space="preserve">
+    <value>La méthode</value>
+  </data>
+  <data name="CodeKindConstructor" xml:space="preserve">
+    <value>Le constructeur</value>
+  </data>
+  <data name="CodeKindClass" xml:space="preserve">
+    <value>La classe</value>
+  </data>
+  <data name="CodeKindRecord" xml:space="preserve">
+    <value>L'enregistrement</value>
+  </data>
+  <data name="CodeKindRecordStruct" xml:space="preserve">
+    <value>Le struct d'enregistrement</value>
+  </data>
+  <data name="CodeKindStruct" xml:space="preserve">
+    <value>Le struct</value>
+  </data>
+  <data name="CodeKindInterface" xml:space="preserve">
+    <value>L'interface</value>
+  </data>
+  <data name="CodeKindEnum" xml:space="preserve">
+    <value>L'énumération</value>
+  </data>
+  <data name="CodeKindDelegate" xml:space="preserve">
+    <value>Le délégué</value>
+  </data>
+  <data name="MemberKindConstructor" xml:space="preserve">
+    <value>le constructeur</value>
+  </data>
+  <data name="MemberKindFinalizer" xml:space="preserve">
+    <value>le finaliseur</value>
+  </data>
+  <data name="MemberKindOperator" xml:space="preserve">
+    <value>l'opérateur</value>
+  </data>
+  <data name="MemberKindConversionOperator" xml:space="preserve">
+    <value>l'opérateur de conversion</value>
+  </data>
+  <data name="MemberKindProperty" xml:space="preserve">
+    <value>la propriété</value>
+  </data>
+  <data name="MemberKindIndexer" xml:space="preserve">
+    <value>l'indexeur</value>
+  </data>
+  <data name="MemberKindEvent" xml:space="preserve">
+    <value>l'événement</value>
+  </data>
+  <data name="MemberKindField" xml:space="preserve">
+    <value>le champ</value>
+  </data>
+  <data name="MemberKindEnumMember" xml:space="preserve">
+    <value>le membre d'énumération</value>
+  </data>
+  <data name="MemberKindRecord" xml:space="preserve">
+    <value>l'enregistrement</value>
+  </data>
+  <data name="MemberKindRecordStruct" xml:space="preserve">
+    <value>le struct d'enregistrement</value>
+  </data>
+  <data name="MemberKindClass" xml:space="preserve">
+    <value>la classe</value>
+  </data>
+  <data name="MemberKindStruct" xml:space="preserve">
+    <value>le struct</value>
+  </data>
+  <data name="MemberKindInterface" xml:space="preserve">
+    <value>l'interface</value>
+  </data>
+  <data name="MemberKindEnum" xml:space="preserve">
+    <value>l'énumération</value>
+  </data>
+  <data name="MemberKindDelegate" xml:space="preserve">
+    <value>le délégué</value>
+  </data>
+  <data name="MemberKindMember" xml:space="preserve">
+    <value>le membre</value>
+  </data>
+  <data name="TagNamePrecondition" xml:space="preserve">
+    <value>la précondition</value>
+  </data>
+  <data name="TagNamePostcondition" xml:space="preserve">
+    <value>la postcondition</value>
+  </data>
+  <data name="MalformedUnknownAttribute" xml:space="preserve">
+    <value>a un attribut '{0}' inconnu</value>
+  </data>
+  <data name="MalformedMissingAttribute" xml:space="preserve">
+    <value>n'a pas l'attribut '{0}'</value>
+  </data>
+  <data name="ExceptionTypeNotArgumentException" xml:space="preserve">
+    <value>ne dérive pas de 'ArgumentException'</value>
+  </data>
+  <data name="ExceptionTypeLessAccessible" xml:space="preserve">
+    <value>est moins accessible que la méthode '{0}'</value>
+  </data>
+</root>

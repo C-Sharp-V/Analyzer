@@ -25,9 +25,9 @@ public sealed partial class ContractTagAnalyzer
         if (!TryResolveType(context.SemanticModel, method, TypeName, out INamedTypeSymbol? Type))
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnresolvedExceptionType, Location, TypeName));
         else if (!DerivesFromArgumentException(context.SemanticModel.Compilation, Type))
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, "does not derive from 'ArgumentException'"));
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, LocalizedText.Create(nameof(Resources.ExceptionTypeNotArgumentException))));
         else if (!AccessibilityHelper.IsAtLeastAsAccessible(Type, MethodSymbol))
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, $"is less accessible than method '{MethodSymbol.Name}'"));
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, LocalizedText.Create(nameof(Resources.ExceptionTypeLessAccessible), MethodSymbol.Name)));
     }
 
     private static bool TryResolveType(SemanticModel model, MethodDeclarationSyntax method, string typeName, [NotNullWhen(true)] out INamedTypeSymbol? type)

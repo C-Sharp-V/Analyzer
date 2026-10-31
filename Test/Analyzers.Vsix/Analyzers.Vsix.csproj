@@ -52,6 +52,13 @@
         <SuppressFromVsix Include="System.Text.Encodings.Web.dll" />
     </ItemGroup>
 
+    <!-- The satellite assemblies of the referenced projects are collected twice: in their culture folder, and as copy-local files without a folder, which would put them at the root of the extension. -->
+    <Target Name="RemoveSatelliteAssembliesWithoutCulture" AfterTargets="GetVsixSourceItems">
+        <ItemGroup>
+            <VSIXSourceItem Remove="@(VSIXSourceItem)" Condition="'%(VSIXSourceItem.Extension)' == '.dll' and '%(VSIXSourceItem.TargetPath)' == '' and $([System.String]::Copy('%(VSIXSourceItem.Filename)').EndsWith('.resources'))" />
+        </ItemGroup>
+    </Target>
+
     <PropertyGroup>
         <StartAction>Program</StartAction>
         <StartProgram>$(DevEnvDir)devenv.exe</StartProgram>

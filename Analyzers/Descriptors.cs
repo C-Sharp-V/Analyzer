@@ -27,11 +27,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor ObsoleteExceptionTag = new(
         "CSV1000",
-        "Tag <exception> is obsolete",
-        "Tag 'exception' for '{0}' is obsolete, use 'precondition' instead",
+        LocalizedText.Create(nameof(Resources.CSV1000Title)),
+        LocalizedText.Create(nameof(Resources.CSV1000Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "An <exception> tag of a method documents ArgumentException or a type that derives from it. A requirement on the arguments is better stated by a <precondition> tag, whose condition a client can check before the call.",
         helpLinkUri: $"{HelpLinkBase}CSV1000.md");
 
     /// <summary>
@@ -39,11 +40,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor UndocumentedException = new(
         "CSV1001",
-        "Method may throw undocumented exception",
-        "{0} '{1}' may throw '{2}', which is not documented",
+        LocalizedText.Create(nameof(Resources.CSV1001Title)),
+        LocalizedText.Create(nameof(Resources.CSV1001Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "A documented method or constructor contains a throw statement or expression for an exception that can escape it, and that is not documented by an <exception> tag for its type or one of its base types.",
         helpLinkUri: $"{HelpLinkBase}CSV1001.md");
 
     /// <summary>
@@ -51,11 +53,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor UnthrownException = new(
         "CSV1002",
-        "Method is documenting an exception it cannot throw",
-        "{0} '{1}' documents '{2}', which it cannot throw",
+        LocalizedText.Create(nameof(Resources.CSV1002Title)),
+        LocalizedText.Create(nameof(Resources.CSV1002Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "A method or constructor documents an exception with an <exception> tag, but neither its code nor the members it calls can throw that exception, one of its base types or one of its descendants, and let it escape.",
         helpLinkUri: $"{HelpLinkBase}CSV1002.md");
 
     /// <summary>
@@ -63,11 +66,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor ContractTagNotSupported = new(
         "CSV2000",
-        "Contract tag not supported on this member",
-        "Tag '{0}' is not supported on {1} '{2}', only on methods",
+        LocalizedText.Create(nameof(Resources.CSV2000Title)),
+        LocalizedText.Create(nameof(Resources.CSV2000Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "A <precondition> or <postcondition> tag documents something other than a method, such as a constructor, an operator, a property or a type. Contract tags are supported on methods only.",
         helpLinkUri: $"{HelpLinkBase}CSV2000.md");
 
     /// <summary>
@@ -75,11 +79,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor MalformedPrecondition = new(
         "CSV2001",
-        "Malformed precondition",
-        "Precondition {0}",
+        LocalizedText.Create(nameof(Resources.CSV2001Title)),
+        LocalizedText.Create(nameof(Resources.CSV2001Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "A <precondition> tag is missing the condition or exception attribute, or has an attribute that is not allowed.",
         helpLinkUri: $"{HelpLinkBase}CSV2001.md");
 
     /// <summary>
@@ -87,11 +92,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor UnresolvedExceptionType = new(
         "CSV2002",
-        "Exception type could not be resolved",
-        "Precondition exception type '{0}' could not be resolved",
+        LocalizedText.Create(nameof(Resources.CSV2002Title)),
+        LocalizedText.Create(nameof(Resources.CSV2002Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "The exception attribute of a <precondition> tag cannot be resolved as a type, with the same rules as the cref attribute of an <exception> tag.",
         helpLinkUri: $"{HelpLinkBase}CSV2002.md");
 
     /// <summary>
@@ -99,11 +105,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor InvalidExceptionType = new(
         "CSV2003",
-        "Invalid exception type",
-        "Precondition exception type '{0}' {1}",
+        LocalizedText.Create(nameof(Resources.CSV2003Title)),
+        LocalizedText.Create(nameof(Resources.CSV2003Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "The exception attribute of a <precondition> tag resolves to a type that is not ArgumentException or a type that derives from it, or to a type that is less accessible than the method.",
         helpLinkUri: $"{HelpLinkBase}CSV2003.md");
 
     /// <summary>
@@ -111,11 +118,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor InvalidPreconditionCondition = new(
         "CSV2004",
-        "Invalid condition in precondition",
-        "Precondition '{0}' is not a valid condition",
+        LocalizedText.Create(nameof(Resources.CSV2004Title)),
+        LocalizedText.Create(nameof(Resources.CSV2004Message)),
         ContractsCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "The condition attribute of a <precondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method can evaluate before the call.",
         helpLinkUri: $"{HelpLinkBase}CSV2004.md");
 
     /// <summary>
@@ -123,11 +131,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor MalformedPostcondition = new(
         "CSV2005",
-        "Malformed postcondition",
-        "Postcondition {0}",
+        LocalizedText.Create(nameof(Resources.CSV2005Title)),
+        LocalizedText.Create(nameof(Resources.CSV2005Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "A <postcondition> tag is missing the condition attribute, or has an attribute that is not allowed.",
         helpLinkUri: $"{HelpLinkBase}CSV2005.md");
 
     /// <summary>
@@ -135,11 +144,12 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor InvalidPostconditionCondition = new(
         "CSV2006",
-        "Invalid condition in postcondition",
-        "Postcondition '{0}' is not a valid condition",
+        LocalizedText.Create(nameof(Resources.CSV2006Title)),
+        LocalizedText.Create(nameof(Resources.CSV2006Message)),
         ContractsCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "The condition attribute of a <postcondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method can evaluate after the call, where result is the return value.",
         helpLinkUri: $"{HelpLinkBase}CSV2006.md");
 
     /// <summary>
@@ -147,10 +157,11 @@ internal static class Descriptors
     /// </summary>
     public static readonly DiagnosticDescriptor DescriptionWithoutPeriod = new(
         "CSV2007",
-        "Description should end with a period",
-        "{0} description should end with a period",
+        LocalizedText.Create(nameof(Resources.CSV2007Title)),
+        LocalizedText.Create(nameof(Resources.CSV2007Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
+        description: "The description of a <precondition> or <postcondition> tag does not end with a period. Trailing whitespace is ignored, and an empty description is not reported.",
         helpLinkUri: $"{HelpLinkBase}CSV2007.md");
 }

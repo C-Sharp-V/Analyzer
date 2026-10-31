@@ -54,6 +54,8 @@
         <ItemGroup>
             <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)fr\CSharpV.Analyzers.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
+            <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)fr\CSharpV.CodeFixes.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/cs" />
