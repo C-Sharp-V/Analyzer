@@ -257,7 +257,7 @@ In this rule, a *call* is any code that runs a member, explicitly or implicitly:
   * The clone method in a `with` expression on a record.
   * The handler methods of an interpolated string handler, such as `AppendLiteral` and `AppendFormatted`.
 
-A local function or a lambda is treated as a `private` member. A delegate invocation has no known target and is treated as a call to a non-private member not found in the contract catalog.
+A local function or a lambda is treated as a `private` member. A delegate invocation or a function pointer invocation has no known target and is treated as a call to a non-private member not found in the contract catalog.
 
 It checks all `<exception>` documentation tags in a method and for each of them makes sure that one of these conditions holds true:
 + There is a call to a member that is not `private`. In this case:

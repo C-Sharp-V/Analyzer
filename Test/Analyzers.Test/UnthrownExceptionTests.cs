@@ -3,6 +3,7 @@ extern alias Analyzers;
 namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 using UnthrownExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UnthrownExceptionAnalyzer;
 
@@ -296,6 +297,24 @@ internal sealed class UnthrownExceptionTests
                 /// <summary>Runs an action.</summary>
                 /// <exception cref="System.IO.IOException">The file is invalid.</exception>
                 public static void Run(Action action) => action();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresFunctionPointerInvocation()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static unsafe class Actions
+            {
+                /// <summary>Runs an action.</summary>
+                /// <param name="action">The action.</param>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run(delegate*<void> action) => action();
             }
             """;
 
@@ -816,6 +835,50 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    // The documentation of a partial method is on its definition, and the code in its implementation.
+    [Test]
+    public async Task TestIgnoresDocumentedPartialDefinitionWhoseImplementationThrows()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static partial class Calls
+            {
+                /// <summary>Validates.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static partial void Validate();
+
+                public static partial void Validate() => throw new System.IO.IOException("The file is invalid.");
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsDocumentedPartialDefinitionWhoseImplementationDoesNotThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static partial class Calls
+            {
+                /// <summary>Validates.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static partial void Validate();
+
+                public static partial void Validate()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Validate' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsPartialMethodWithoutImplementation()
     {
@@ -909,5 +972,158 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, OtherSource, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsExceptionThatNoThrowMethodCannotThrow()
+    {
+        const string Source = """
+            using CSharpV.Models;
+
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <summary>Builds a name.</summary>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The name is invalid.</exception>
+                public static string Build() => StringFormatHelper.ToNamespaceQualifiedName(["Sample", "Names"]);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Sample.DataModelExtensions],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Build' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("System.ArgumentException")]
+    [TestCase("System.ArgumentNullException")]
+    [TestCase("System.Exception")]
+    public async Task TestIgnoresPreconditionExceptionOfNoThrowMethod(string exception)
+    {
+        string Source = $$"""
+            using CSharpV.Models;
+
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <summary>Builds a name.</summary>
+                /// <exception cref="{{exception}}">The name is invalid.</exception>
+                public static string Build() => StringFormatHelper.ToNamespaceQualifiedName(["Sample", "Names"]);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Sample.DataModelExtensions], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("segment.Equals(segment)")]
+    [TestCase("segment.GetHashCode()")]
+    public async Task TestIgnoresMethodWithInheritedContract(string expression)
+    {
+        string Source = $$"""
+            using CSharpV.Models;
+
+            namespace Sample;
+
+            public static class Segments
+            {
+                /// <summary>Uses a segment.</summary>
+                /// <param name="segment">The segment.</param>
+                /// <returns>A value computed from the segment.</returns>
+                /// <exception cref="System.InvalidOperationException">The segment is invalid.</exception>
+                public static object Use(ParameterTypeSegment segment) => {{expression}};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Sample.DataModelExtensions], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresMethodWhoseInheritedMethodIsMissing()
+    {
+        // A version of the assembly that the catalog describes, in which the method no longer overrides the method it inherits its contract from.
+        const string StandInSource = """
+            [assembly: System.Reflection.AssemblyVersion("3.0.1.12")]
+
+            namespace CSharpV.Models;
+
+            public sealed class ParameterTypeSegment
+            {
+                public new int GetHashCode() => 0;
+            }
+            """;
+
+        const string Source = """
+            using CSharpV.Models;
+
+            namespace Sample;
+
+            public static class Segments
+            {
+                /// <summary>Uses a segment.</summary>
+                /// <param name="segment">The segment.</param>
+                /// <returns>A value computed from the segment.</returns>
+                /// <exception cref="System.InvalidOperationException">The segment is invalid.</exception>
+                public static int Use(ParameterTypeSegment segment) => segment.GetHashCode();
+            }
+            """;
+
+        MetadataReference StandIn = await Sample.CompileAsync("CSharpV.DataModelExtensions", StandInSource).ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [StandIn], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("Target.Run()")]
+    [TestCase("Inheriting.Run()")]
+    [TestCase("implementer.Second()")]
+    public async Task TestReportsExceptionThatFakeContractExcludes(string call)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Makes a call.</summary>
+                /// <param name="implementer">An implementer.</param>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The call failed.</exception>
+                public static void Use(Implementer implementer) => {{call}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("Cycle.First()")]
+    [TestCase("Throwing.Run(1)")]
+    [TestCase("implementer.Other()")]
+    public async Task TestIgnoresCallThatFakeContractDoesNotExclude(string call)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Makes a call.</summary>
+                /// <param name="implementer">An implementer.</param>
+                /// <exception cref="System.InvalidOperationException">The call failed.</exception>
+                public static void Use(Implementer implementer) => {{call}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
     }
 }

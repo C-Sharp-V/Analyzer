@@ -3,6 +3,7 @@ extern alias Analyzers;
 namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
 
@@ -105,6 +106,47 @@ internal sealed class ContractTagNotSupportedTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on extension block '{name}', only on methods")).ConfigureAwait(false);
+    }
+
+    // An __arglist receiver is invalid (CS1669), and is a parameter without a type.
+    [Test]
+    public async Task TestReportsPreconditionOnExtensionBlockWithArglistReceiver()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Extensions
+            {
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+                extension({|#1:__arglist|})
+                {
+                    public static int Zero => 0;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on extension block '', only on methods"),
+            DiagnosticResult.CompilerError("CS1669").WithLocation(1)).ConfigureAwait(false);
+    }
+
+    // A tag with a prefix is not a contract tag, even if its local name is the name of one.
+    [Test]
+    public async Task TestIgnoresPrefixedTagOnProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <x:precondition condition="true" cref="System.ArgumentException">The arguments are valid.</x:precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
     [Test]

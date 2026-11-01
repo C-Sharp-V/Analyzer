@@ -3,6 +3,7 @@ namespace CSharpV.Analyzers;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using CSharpV.Contracts.Catalog;
 using CSharpV.Models;
@@ -51,9 +52,15 @@ internal static class ContractLookup
     private static bool TryGetContract(IMethodSymbol method, HashSet<string> visitedSet, out MethodContract contract)
     {
         contract = MethodContract.Empty;
-        string? Id = method.GetDocumentationCommentId();
+        string? DocumentationCommentId = method.GetDocumentationCommentId();
 
-        if (Id is null || !Id.StartsWith(MethodIdPrefix, StringComparison.Ordinal) || !visitedSet.Add(Id))
+        // ! Roslyn gives every method symbol a documentation comment ID, even a method that has no documentation comment.
+        string Id = DocumentationCommentId!;
+
+        Debug.Assert(DocumentationCommentId is not null, "A method symbol always has a documentation comment ID.");
+        Debug.Assert(Id.StartsWith(MethodIdPrefix, StringComparison.Ordinal), "The documentation comment ID of a method always starts with the method ID prefix.");
+
+        if (!visitedSet.Add(Id))
             return false;
 
         AssemblyIdentity Assembly = method.ContainingAssembly.Identity;
@@ -66,7 +73,9 @@ internal static class ContractLookup
     {
         catalogVersion = assembly.Version;
 
-        if (assembly.Name.Length == 0 || !ContractCatalog.TryGetAssemblyVersionList(assembly.Name, out ImmutableArray<Version> VersionList))
+        Debug.Assert(assembly.Name.Length > 0, "Roslyn never gives an assembly an empty name.");
+
+        if (!ContractCatalog.TryGetAssemblyVersionList(assembly.Name, out ImmutableArray<Version> VersionList))
             return false;
 
         // The exact version if the catalog has it, otherwise the closest lower version, otherwise the closest higher version.

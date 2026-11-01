@@ -89,6 +89,7 @@ internal sealed class DescriptionWithoutPeriodTests
 
     [TestCase("<![CDATA[x must not be null.]]>")]
     [TestCase("x must not be null.<!-- The check is cheap. -->")]
+    [TestCase("x must not be null.<![CDATA[ ]]>")]
     public async Task TestIgnoresDescriptionEndingWithPeriod(string description)
     {
         string Source = $$"""
@@ -107,6 +108,7 @@ internal sealed class DescriptionWithoutPeriodTests
     }
 
     [TestCase("<![CDATA[x must not be null]]>")]
+    [TestCase("x must not be null<![CDATA[]]>")]
     [TestCase("x must not be <see cref=\"System.Object\"/> ")]
     public async Task TestReportsDescriptionNotEndingWithPeriod(string description)
     {

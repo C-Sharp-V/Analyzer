@@ -1,8 +1,10 @@
 namespace CSharpV.Analyzers.Test;
 
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Testing;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
@@ -36,6 +38,26 @@ internal static class AnalyzerVerifier
     {
         CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, documentationMode);
 
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyAsync<TAnalyzer>(string source, IEnumerable<MetadataReference> references, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.TestState.AdditionalReferences.AddRange(references);
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyAsync<TAnalyzer>(string source, ReferenceAssemblies referenceAssemblies, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.ReferenceAssemblies = referenceAssemblies;
         Test.ExpectedDiagnostics.AddRange(expected);
         await Test.RunAsync().ConfigureAwait(false);
     }
@@ -77,8 +99,15 @@ internal static class AnalyzerVerifier
             Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
 
         Test.SolutionTransforms.Add((solution, projectId) => WithDocumentationMode(solution, projectId, documentationMode));
+        Test.SolutionTransforms.Add(WithUnsafeCode);
         return Test;
     }
+
+    // Unsafe code is allowed so that tests can use pointers and function pointers. It changes nothing for code that uses neither.
+    private static Solution WithUnsafeCode(Solution solution, ProjectId projectId)
+        => solution.GetProject(projectId)?.CompilationOptions is CSharpCompilationOptions Options
+            ? solution.WithProjectCompilationOptions(projectId, Options.WithAllowUnsafe(true))
+            : solution;
 
     private static Solution WithDocumentationMode(Solution solution, ProjectId projectId, DocumentationMode documentationMode)
         => solution.GetProject(projectId)?.ParseOptions is ParseOptions Options

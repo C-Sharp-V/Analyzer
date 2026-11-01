@@ -3,6 +3,7 @@ extern alias Analyzers;
 namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
 
@@ -83,6 +84,25 @@ internal sealed class InvalidPostconditionConditionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresResultOfTaskWithoutValueTask()
+    {
+        // .NET Standard 2.0 has no ValueTask type, so the return type can only be compared with Task.
+        const string Source = """
+            using System.Threading.Tasks;
+
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition condition="result.Length >= 0">The result is not null.</postcondition>
+                public static Task<string> GetAsync() => Task.FromResult(string.Empty);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, ReferenceAssemblies.NetStandard.NetStandard20, isCSharpV: true).ConfigureAwait(false);
     }
 
     [Test]

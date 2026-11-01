@@ -1,11 +1,93 @@
 namespace CSharpV.Analyzers.Test;
 
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Testing;
+using NUnit.Framework;
+
 internal static class Sample
 {
+    public static MetadataReference DataModelExtensions { get; } = MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "References", "CSharpV.DataModelExtensions.dll"));
+
     public static T CreateNull<T>()
         where T : class
     {
         T[] Holder = new T[1];
         return Holder[0];
+    }
+
+    public static async Task<MetadataReference> CompileAsync(string assemblyName, string source)
+    {
+        ImmutableArray<MetadataReference> ReferenceList = await ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, CancellationToken.None).ConfigureAwait(false);
+        CSharpCompilation Compilation = CSharpCompilation.Create(assemblyName,
+                                                                 [CSharpSyntaxTree.ParseText(source)],
+                                                                 ReferenceList,
+                                                                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using MemoryStream Stream = new();
+        EmitResult Result = Compilation.Emit(Stream);
+
+        Assert.That(Result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+        return MetadataReference.CreateFromImage(Stream.ToArray());
+    }
+
+    public static Task<MetadataReference> CompileFakeAsync()
+    {
+        // The test assembly of the contract catalog, whose contracts are in its Contracts/fake0123456789 directory.
+        // Fake0123456789.MissingException, the exception of the precondition of Throwing.Run, is not declared on purpose.
+        // ITwo.Reset is a static method that no type can implement, met first when looking for the interface member a method implements.
+        const string FakeSource = """
+            [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+
+            namespace Fake0123456789;
+
+            public static class Target
+            {
+                public static void Run() { }
+            }
+
+            public static class Inheriting
+            {
+                public static void Run() { }
+            }
+
+            public static class Cycle
+            {
+                public static void First() { }
+
+                public static void Second() { }
+            }
+
+            public static class Throwing
+            {
+                public static void Run(int value) { }
+            }
+
+            public interface ITwo
+            {
+                static void Reset() { }
+
+                void First();
+
+                void Second();
+            }
+
+            public sealed class Implementer : ITwo
+            {
+                public void First() { }
+
+                public void Second() { }
+
+                public void Other() { }
+            }
+            """;
+
+        return CompileAsync("fake0123456789", FakeSource);
     }
 }

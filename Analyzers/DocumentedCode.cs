@@ -27,13 +27,21 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
     /// <param name="model">The semantic model of the declaration.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The documented code, or <see langword="null"/> if the declaration is not in scope, such as a static constructor or a method without a body.</returns>
-    public static DocumentedCode? Create(SyntaxNode declaration, SemanticModel model, CancellationToken cancellationToken) => declaration switch
+    public static DocumentedCode? Create(SyntaxNode declaration, SemanticModel model, CancellationToken cancellationToken)
     {
-        MethodDeclarationSyntax Method => CreateForMethod(Method, model, cancellationToken),
-        ConstructorDeclarationSyntax Constructor => CreateForConstructor(Constructor, model, cancellationToken),
-        BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => CreateForType((MemberDeclarationSyntax)declaration, model, cancellationToken),
-        _ => null,
-    };
+        DocumentedCode? Result = null;
+
+        if (declaration is MethodDeclarationSyntax Method)
+            Result = CreateForMethod(Method, model, cancellationToken);
+        else if (declaration is ConstructorDeclarationSyntax Constructor)
+            Result = CreateForConstructor(Constructor, model, cancellationToken);
+        else if (declaration is BaseTypeDeclarationSyntax)
+            Result = CreateForType((MemberDeclarationSyntax)declaration, model, cancellationToken);
+        else if (declaration is DelegateDeclarationSyntax)
+            Result = CreateForType((MemberDeclarationSyntax)declaration, model, cancellationToken);
+
+        return Result;
+    }
 
     private static DocumentedCode? CreateForMethod(MethodDeclarationSyntax method, SemanticModel model, CancellationToken cancellationToken)
     {
@@ -48,9 +56,22 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
 
     // The documentation of a partial method is on its definition, and the code in its implementation.
     private static MethodDeclarationSyntax? GetPartialImplementation(MethodDeclarationSyntax method, SemanticModel model, CancellationToken cancellationToken)
-        => model.GetDeclaredSymbol(method, cancellationToken) is IMethodSymbol { PartialImplementationPart: IMethodSymbol Implementation }
-            ? Implementation.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) as MethodDeclarationSyntax
-            : null;
+    {
+        // ! The declared symbol is never null for a method declaration.
+        IMethodSymbol DeclaredSymbol = model.GetDeclaredSymbol(method, cancellationToken)!;
+
+#pragma warning disable IDE0046 // Convert to conditional expression
+        if (DeclaredSymbol.PartialImplementationPart is IMethodSymbol Implementation)
+        {
+            SyntaxReference DeclaringSyntaxReference = Implementation.DeclaringSyntaxReferences.First();
+            return DeclaringSyntaxReference.GetSyntax(cancellationToken) as MethodDeclarationSyntax;
+        }
+        else
+        {
+            return null;
+        }
+#pragma warning restore IDE0046 // Convert to conditional expression
+    }
 
     private static DocumentedCode? CreateForConstructor(ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken cancellationToken)
     {

@@ -259,6 +259,31 @@ internal sealed class InvalidPreconditionConditionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'other.Limit > 0' is not a valid condition")).ConfigureAwait(false);
     }
 
+    [TestCase("(other.Limit > 0)")]
+    [TestCase("((other.Limit > 0))")]
+    [TestCase("checked(other.Limit > 0)")]
+    public async Task TestReportsWrappedProtectedMemberThroughParameter(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                protected int Limit { get; }
+
+                /// <precondition {|#0:condition="{{condition}}"|} cref="System.ArgumentException">The limit must be positive.</precondition>
+                protected void Compare(Records other)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresProtectedMemberThroughThis()
     {
@@ -314,6 +339,7 @@ internal sealed class InvalidPreconditionConditionTests
     }
 
     [TestCase("(count = 1) > 0")]
+    [TestCase("++count > 0")]
     [TestCase("--count > 0")]
     [TestCase("count-- > 0")]
     [TestCase("count > 0 ? true : throw new System.ArgumentException()")]
@@ -322,6 +348,9 @@ internal sealed class InvalidPreconditionConditionTests
     [TestCase("nameof(written).Length > 0")]
     [TestCase("items is Hidden")]
     [TestCase("items is Hidden[]")]
+    [TestCase("items is System.Collections.Generic.List<Hidden>")]
+    [TestCase("IsPositive(count)")]
+    [TestCase("System.Array.Empty<Hidden>().Length == count")]
     public async Task TestReportsInvalidConditionOfPublicMethod(string condition)
     {
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
@@ -332,8 +361,80 @@ internal sealed class InvalidPreconditionConditionTests
 
     [TestCase("text is string")]
     [TestCase("value is T")]
+    [TestCase("items is System.Collections.Generic.List<string>")]
+    [TestCase("System.Tuple.Create(new { Value = count }).Item1.Value > 0")]
     public async Task TestIgnoresValidConditionOfPublicMethod(string condition)
         => await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(CreatePublicMethodSource($"condition=\"{condition}\""), isCSharpV: true).ConfigureAwait(false);
+
+    [Test]
+    public async Task TestReportsInaccessiblePointerType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            internal struct Hidden
+            {
+            }
+
+            public static unsafe class Checks
+            {
+                /// <precondition {|#0:condition="(Hidden*)pointer != null"|} cref="System.ArgumentNullException">The pointer must not be null.</precondition>
+                public static void Check(void* pointer)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition '(Hidden*)pointer != null' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresAccessiblePointerType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static unsafe class Checks
+            {
+                /// <precondition condition="(int*)pointer != null" cref="System.ArgumentNullException">The pointer must not be null.</precondition>
+                public static void Check(void* pointer)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // Each condition makes the compiler report a warning, not an error: CS0219, CS1718, CS0618 and CS8602.
+    [TestCase("true")]
+    [TestCase("count == count")]
+    [TestCase("Limit > count")]
+    [TestCase("name.Length > 0")]
+    public async Task TestIgnoresConditionWithCompilerWarning(string condition)
+    {
+        string Source = $$"""
+            #nullable enable
+
+            namespace Sample;
+
+            public static class Records
+            {
+                [System.Obsolete("Use another limit.")]
+                public static int Limit => 10;
+
+                /// <precondition condition="{{condition}}" cref="System.ArgumentException">The arguments must be valid.</precondition>
+                public static void ReadRecords(int count, string? name)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 
     private static string CreatePublicMethodSource(string conditionAttribute) => $$"""
         namespace Sample;
@@ -349,6 +450,8 @@ internal sealed class InvalidPreconditionConditionTests
             {
                 written = 0;
             }
+
+            private static bool IsPositive(int value) => value > 0;
         }
         """;
 }

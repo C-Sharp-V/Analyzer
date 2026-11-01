@@ -16,21 +16,22 @@ public sealed partial class ContractTagAnalyzer
 
     private static bool IsValidCondition(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
-        IMethodSymbol? MethodSymbol = expression.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax Method
-            ? model.GetDeclaredSymbol(Method, cancellationToken)
-            : null;
+        // ! The expression is the initializer of the local declaration that BindConditions puts in the body of the method that has the condition.
+        MethodDeclarationSyntax Method = expression.FirstAncestorOrSelf<MethodDeclarationSyntax>()!;
 
-        return MethodSymbol is null ||
-               (!HasBindingError(model, condition, expression, cancellationToken) &&
-                !expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax) &&
-                !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.IsPostcondition, cancellationToken) &&
-                !AccessesProtectedMemberOutsideThis(model, expression, cancellationToken));
+        // ! The declared symbol is always a method symbol, even if it represents something invalid.
+        IMethodSymbol MethodSymbol = model.GetDeclaredSymbol(Method, cancellationToken)!;
+
+        return !HasBindingError(model, condition, expression, cancellationToken) &&
+               !expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax) &&
+               !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.IsPostcondition, cancellationToken) &&
+               !AccessesProtectedMemberOutsideThis(model, expression, cancellationToken);
     }
 
     private static bool HasBindingError(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
-        if (expression.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is not LocalDeclarationStatementSyntax Statement)
-            return true;
+        // ! The statement is always within the local declaration.
+        LocalDeclarationStatementSyntax Statement = expression.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>()!;
 
         // In a postcondition, out parameters are assigned, but the compiler sees them at the beginning of the method body.
         return model.GetDiagnostics(Statement.Span, cancellationToken).Any(diagnostic =>
@@ -87,8 +88,12 @@ public sealed partial class ContractTagAnalyzer
 
     private static bool AccessesProtectedMemberOutsideThis(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
-        if (model.GetOperation(expression, cancellationToken) is not IOperation Operation)
-            return false;
+        // The operation is taken from the initializer clause, because an expression in parentheses or in checked() has no operation of its own.
+        // ! expression.Parent is always the EqualsValueClauseSyntax that BindConditions creates.
+        EqualsValueClauseSyntax Clause = (EqualsValueClauseSyntax)expression.Parent!;
+
+        // ! GetOperation on that clause always returns an operation.
+        IOperation Operation = model.GetOperation(Clause, cancellationToken)!;
 
         foreach (IOperation Item in Operation.DescendantsAndSelf())
         {

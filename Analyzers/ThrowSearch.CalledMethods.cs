@@ -14,12 +14,12 @@ internal sealed partial class ThrowSearch
 {
     private const string LockTypeName = "System.Threading.Lock";
 
-    // A null method is a call with no known target, such as a delegate invocation.
+    // A null method is a call with no known target, such as a delegate or function pointer invocation.
     private IEnumerable<IMethodSymbol?> GetCalledMethods(IOperation operation) => operation switch
     {
         IInvocationOperation Invocation => [Invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? null : Invocation.TargetMethod],
         IObjectCreationOperation Creation => OfMethods(Creation.Constructor),
-        ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
+        IFunctionPointerInvocationOperation or ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
         IPropertyReferenceOperation Property => OfMethods(Property.Property.GetMethod, Property.Property.SetMethod),
         IEventAssignmentOperation { EventReference: IEventReferenceOperation Reference } Assignment => OfMethods(Assignment.Adds ? Reference.Event.AddMethod : Reference.Event.RemoveMethod),
         IBinaryOperation Binary => OfMethods(Binary.OperatorMethod),

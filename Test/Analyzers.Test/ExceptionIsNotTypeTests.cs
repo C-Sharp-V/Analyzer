@@ -89,6 +89,25 @@ internal sealed class ExceptionIsNotTypeTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    // A cref attribute without a value is badly formed XML (CS1570), and is parsed as a text attribute.
+    [Test]
+    public async Task TestIgnoresCrefWithoutValue()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" cref>x must not be null.</precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresTypeResolvedWithUsing()
     {

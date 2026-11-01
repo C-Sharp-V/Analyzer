@@ -38,6 +38,35 @@ internal sealed class UndocumentedExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Read' may throw 'IOException', which is not documented")).ConfigureAwait(false);
     }
 
+    // An attribute with a prefix is not a cref attribute, even if its local name is cref.
+    [Test]
+    public async Task TestReportsThrowDocumentedWithPrefixedCref()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Reads the content of a file.</summary>
+                /// <exception x:cref="IOException">The file does not exist.</exception>
+                public static string Read(string path)
+                {
+                    if (!File.Exists(path))
+                        {|#0:throw new IOException("The file does not exist.");|}
+
+                    return File.ReadAllText(path);
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Read' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsOnlyFirstThrowOfType()
     {

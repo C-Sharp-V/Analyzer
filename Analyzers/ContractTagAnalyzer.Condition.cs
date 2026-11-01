@@ -1,6 +1,7 @@
 namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -22,8 +23,10 @@ public sealed partial class ContractTagAnalyzer
 
     private static void AddCondition(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag, List<ContractCondition> conditionList)
     {
-        if (tag.FindAttribute(ContractTag.ConditionAttributeName) is not XmlTextAttributeSyntax Attribute)
-            return;
+        // ! If we reach this step, the tag is always a text attribute.
+        XmlAttributeSyntax TagAttribute = tag.FindAttribute(ContractTag.ConditionAttributeName)!;
+        Debug.Assert(TagAttribute is XmlTextAttributeSyntax, "If we reach this step, the tag is always a text attribute");
+        XmlTextAttributeSyntax Attribute = (XmlTextAttributeSyntax)TagAttribute;
 
         string Text = ContractTag.GetValue(Attribute);
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: method.SyntaxTree.Options, consumeFullText: true);
@@ -56,11 +59,12 @@ public sealed partial class ContractTagAnalyzer
 
         foreach (ContractCondition Condition in conditionList)
         {
-            if (BoundRoot.GetAnnotatedNodes(Condition.Annotation).FirstOrDefault() is ExpressionSyntax BoundExpression &&
-                !IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken))
-            {
+            SyntaxNode Node = BoundRoot.GetAnnotatedNodes(Condition.Annotation).FirstOrDefault();
+            Debug.Assert(Node is ExpressionSyntax, "The node is created as an expression syntax");
+            ExpressionSyntax BoundExpression = (ExpressionSyntax)Node;
+
+            if (!IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken))
                 ReportInvalidCondition(context, Condition);
-            }
         }
     }
 
@@ -94,9 +98,9 @@ public sealed partial class ContractTagAnalyzer
 
     private static BlockSyntax CreateConditionBody(SemanticModel model, MethodDeclarationSyntax method, IEnumerable<ContractCondition> conditions, CancellationToken cancellationToken)
     {
-        TypeSyntax? ResultType = model.GetDeclaredSymbol(method, cancellationToken) is IMethodSymbol MethodSymbol
-            ? GetResultType(model.Compilation, MethodSymbol)
-            : null;
+        // ! The declared symbol is always a method symbol, even if it represents something invalid.
+        IMethodSymbol DeclaredSymbol = model.GetDeclaredSymbol(method, cancellationToken)!;
+        TypeSyntax? ResultType = GetResultType(model.Compilation, DeclaredSymbol);
 
         return SyntaxFactory.Block(conditions.Select(condition => CreateConditionBlock(condition, condition.IsPostcondition ? ResultType : null)));
     }
