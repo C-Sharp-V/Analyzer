@@ -21,7 +21,7 @@ internal sealed class InvalidExceptionTypeTests
 
             public static class Checks
             {
-                /// <precondition condition="x is not null" {|#0:exception="Exception"|}>x must not be null.</precondition>
+                /// <precondition condition="x is not null" {|#0:cref="Exception"|}>x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -48,7 +48,7 @@ internal sealed class InvalidExceptionTypeTests
 
             public static class Records
             {
-                /// <precondition condition="count >= 0" {|#0:exception="InvalidCountException"|}>The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }
@@ -75,7 +75,7 @@ internal sealed class InvalidExceptionTypeTests
                 {
                 }
 
-                /// <precondition condition="count >= 0" {|#0:exception="InvalidCountException"|}>The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
                 protected internal void ReadRecords(int count)
                 {
                 }
@@ -96,7 +96,7 @@ internal sealed class InvalidExceptionTypeTests
 
             public static class Records
             {
-                /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }
@@ -120,7 +120,7 @@ internal sealed class InvalidExceptionTypeTests
 
             internal static class Records
             {
-                /// <precondition condition="count >= 0" exception="InvalidCountException">The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" cref="InvalidCountException">The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }

@@ -19,7 +19,7 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
     [
         Descriptors.ContractTagNotSupported,
         Descriptors.MalformedPrecondition,
-        Descriptors.UnresolvedExceptionType,
+        Descriptors.ExceptionIsNotType,
         Descriptors.InvalidExceptionType,
         Descriptors.InvalidPreconditionCondition,
         Descriptors.MalformedPostcondition,

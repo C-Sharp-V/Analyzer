@@ -113,7 +113,7 @@ internal sealed class ObsoleteExceptionTagTests
             public static class Checks
             {
                 /// <summary>Checks the value.</summary>
-                /// <precondition condition="" exception="System.ArgumentNullException"/>
+                /// <precondition condition="" cref="System.ArgumentNullException"/>
                 public static void Check(string x)
                 {
                 }
@@ -149,7 +149,7 @@ internal sealed class ObsoleteExceptionTagTests
             public static class Checks
             {
                 /// <summary>Checks the value.</summary>
-                /// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition condition="" cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -209,7 +209,7 @@ internal sealed class ObsoleteExceptionTagTests
             public static class Checks
             {
                 /// <summary>Checks the value.</summary>
-                /// <precondition condition="" exception="System.ArgumentNullException"/>
+                /// <precondition condition="" cref="System.ArgumentNullException"/>
                 public static void Check(string x)
                 {
                 }
@@ -257,7 +257,7 @@ internal sealed class ObsoleteExceptionTagTests
             public static class Checks
             {
                 /// <summary>Checks the value.</summary>
-                /// <precondition condition="" exception="InvalidValueException{T}">x is invalid.</precondition>
+                /// <precondition condition="" cref="InvalidValueException{T}">x is invalid.</precondition>
                 public static void Check<T>(T x)
                 {
                 }
@@ -297,10 +297,10 @@ internal sealed class ObsoleteExceptionTagTests
             public static class Checks
             {
                 /// <summary>Checks the values.</summary>
-                /// <precondition condition="" exception="System.ArgumentNullException">
+                /// <precondition condition="" cref="System.ArgumentNullException">
                 /// x must not be null.
                 /// </precondition>
-                /// <precondition condition="" exception="System.ArgumentException">y must not be empty.</precondition>
+                /// <precondition condition="" cref="System.ArgumentException">y must not be empty.</precondition>
                 /// <exception cref="System.InvalidOperationException">The state is invalid.</exception>
                 public static void Check(string x, string y)
                 {

@@ -59,7 +59,7 @@ internal sealed class FrenchMessageTests
 
             public class RecordList
             {
-                /// <{|#0:precondition|} condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <{|#0:precondition|} condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public RecordList(int count)
                 {
                 }
@@ -80,7 +80,7 @@ internal sealed class FrenchMessageTests
 
             public static class Checks
             {
-                /// <{|#0:precondition|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <{|#0:precondition|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -107,7 +107,7 @@ internal sealed class FrenchMessageTests
 
             public static class Records
             {
-                /// <precondition condition="count >= 0" {|#0:exception="InvalidCountException"|}>The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }

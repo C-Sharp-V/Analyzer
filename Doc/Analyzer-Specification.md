@@ -49,7 +49,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) | Documentation | Warning | No | C#V only | [CSV1004.md](CSV1004.md)
 [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2000.md](CSV2000.md)
 [CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All | [CSV2001.md](CSV2001.md)
-[CSV2002](#csv2002-exception-type-could-not-be-resolved) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
+[CSV2002](#csv2002-exception-is-not-a-type) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
 [CSV2003](#csv2003-invalid-exception-type) | Documentation | Warning | No | All | [CSV2003.md](CSV2003.md)
 [CSV2004](#csv2004-invalid-condition-in-precondition) | Contracts | Warning | No | C#V only | [CSV2004.md](CSV2004.md)
 [CSV2005](#csv2005-malformed-postcondition) | Documentation | Warning | No | All | [CSV2005.md](CSV2005.md)
@@ -78,13 +78,13 @@ This tag provides a way to document the preconditions a method requires.
 
 Syntax:
 
-`<precondition condition="expr" exception="type">description</precondition>`
+`<precondition condition="expr" cref="type">description</precondition>`
 
 where
 
 `condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. This attribute is required.
 
-`exception="type"` is the name of a type. The given type must exist, must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method. The resolution rule for the type is the same as the `cref` attribute in the `<exception>` tag. In particular, the type arguments of a generic type can be written with braces, as in `InvalidValueException{T}`, or with escaped angle brackets, as in `InvalidValueException&lt;T&gt;`. This attribute is required.
+`cref="type"` is the type of the exception, written as in the `cref` attribute of an `<exception>` tag. The compiler resolves it like any `cref` attribute: the type arguments of a generic type can be written with braces, as in `InvalidValueException{T}`, or with escaped angle brackets, as in `InvalidValueException&lt;T&gt;`. The compiler reports a value it cannot parse (CS1584) or resolve (CS1574), and writes the resolved name in the documentation file, as in `cref="T:System.ArgumentException"`, or the value prefixed with `!:` if it cannot be resolved. The value must resolve to a type ([CSV2002](#csv2002-exception-is-not-a-type)), which must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method ([CSV2003](#csv2003-invalid-exception-type)). This attribute is required.
 
 `description` is a description of the precondition and is optional.
 
@@ -93,7 +93,7 @@ Example:
 ```cs
 public class DataBaseOperations
 {
-    /// <precondition condition="count >= 0" exception="ArgumentOutOfRangeException">
+    /// <precondition condition="count >= 0" cref="ArgumentOutOfRangeException">
     /// The count must not be negative.
     /// </precondition>
     public static void ReadRecords(int count)
@@ -175,10 +175,10 @@ This diagnostic is reported for any `<exception>` tag of a method for which the 
 /// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
 ```
 
-A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute value becomes the `exception` attribute value, and the description is kept unchanged. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
+A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute and its value are kept, and so is the description. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
 
 ```cs
-/// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
+/// <precondition condition="" cref="System.ArgumentNullException">x must not be null.</precondition>
 ```
 
 ### CSV1001: `Method may throw undocumented exception`
@@ -289,7 +289,7 @@ When checking for a particular exception both its base types and its descendants
 
 For each case the diagnostic also checks that the exception can escape, according to the [Exception Escape](#exception-escape) rules of [CSV1001](#csv1001-method-may-throw-undocumented-exception): for example, a call to a non-private member inside a `try` block can only produce exceptions that are not caught, or that are rethrown.
 
-The `<inheritdoc>` tag is not resolved. Only explicit `<exception>` tags are checked by this rule. The `exception` attribute of `<precondition>` tags is not checked either.
+The `<inheritdoc>` tag is not resolved. Only explicit `<exception>` tags are checked by this rule. The `cref` attribute of `<precondition>` tags is not checked either.
 
 An `<exception cref="System.Exception">` tag is ignored: this rule does not check it, consistently with [CSV1001](#csv1001-method-may-throw-undocumented-exception) where it does not document any exception.
 
@@ -345,38 +345,40 @@ This diagnostic is reported in any `<precondition>` or `<postcondition>` tag tha
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 
 ```cs
-/// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on constructor 'RecordList', only on methods
+/// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on constructor 'RecordList', only on methods
 public RecordList(int count)
 ```
 
 ### CSV2001: `Malformed precondition`
 
-This diagnostic is reported in any `<precondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The required attributes are `condition` and `exception`, and no other attribute is allowed.
+This diagnostic is reported in any `<precondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The required attributes are `condition` and `cref`, and no other attribute is allowed.
 
-When this diagnostic is reported for a tag, [CSV2002](#csv2002-exception-type-could-not-be-resolved), [CSV2003](#csv2003-invalid-exception-type) and [CSV2004](#csv2004-invalid-condition-in-precondition) are not reported for that tag.
+When this diagnostic is reported for a tag, [CSV2002](#csv2002-exception-is-not-a-type), [CSV2003](#csv2003-invalid-exception-type) and [CSV2004](#csv2004-invalid-condition-in-precondition) are not reported for that tag.
 
 ```cs
-/// <precondition exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition is missing the 'condition' attribute
-/// <precondition condition="x is not null">x must not be null.</precondition> // CSV2001: Precondition is missing the 'exception' attribute
-/// <precondition condtion="x is not null" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition has an unknown 'condtion' attribute
+/// <precondition cref="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition is missing the 'condition' attribute
+/// <precondition condition="x is not null">x must not be null.</precondition> // CSV2001: Precondition is missing the 'cref' attribute
+/// <precondition condtion="x is not null" cref="System.ArgumentNullException">x must not be null.</precondition> // CSV2001: Precondition has an unknown 'condtion' attribute
 ```
 
 In the last example, the `condition` attribute is also missing, but only the first problem is reported.
 
-### CSV2002: `Exception type could not be resolved`
+### CSV2002: `Exception is not a type`
 
-This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value could not be resolved as a type. It is reported on the `exception` attribute.
+This diagnostic is reported in any `<precondition>` tag for which the `cref` attribute value resolves to a symbol that is not a type, such as a namespace or a method. It is reported on the `cref` attribute.
 
 ```cs
-/// <precondition condition="x is not null" exception="SomeException">x must not be null.</precondition> // CSV2002: Precondition exception type 'SomeException' could not be resolved
+/// <precondition condition="x is not null" cref="string.IsNullOrEmpty">x must not be null.</precondition> // CSV2002: Precondition exception 'string.IsNullOrEmpty' does not resolve to a type
 ```
+
+A value that the compiler cannot parse or resolve is not reported: the compiler already reports it, with CS1584 or CS1574. When this diagnostic or one of these compiler warnings applies to a tag, [CSV2003](#csv2003-invalid-exception-type) is not reported for that tag.
 
 ### CSV2003: `Invalid exception type`
 
-This diagnostic is reported in any `<precondition>` tag for which the `exception` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it. It is reported on the `exception` attribute.
+This diagnostic is reported in any `<precondition>` tag for which the `cref` attribute value resolves to a type that is not `ArgumentException` or a type that derives from it. It is reported on the `cref` attribute.
 
 ```cs
-/// <precondition condition="x is not null" exception="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
+/// <precondition condition="x is not null" cref="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
 ```
 
 It is also reported when the type is less accessible than the method, taking the accessibility of containing types into account, since a client of the method could not see or catch the exception.
@@ -384,7 +386,7 @@ It is also reported when the type is less accessible than the method, taking the
 ```cs
 internal class InvalidCountException : ArgumentException { ... }
 
-/// <precondition condition="count >= 0" exception="InvalidCountException">The count must not be negative.</precondition> // CSV2003: Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'
+/// <precondition condition="count >= 0" cref="InvalidCountException">The count must not be negative.</precondition> // CSV2003: Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'
 public static void ReadRecords(int count)
 ```
 
@@ -393,8 +395,8 @@ public static void ReadRecords(int count)
 This diagnostic is reported for any `<precondition>` tag for which the `condition` attribute value is not a valid condition, according to the [Condition Validity](#condition-validity) section. It is reported on the `condition` attribute.
 
 ```cs
-/// <precondition condition="x is whatever" exception="System.ArgumentNullException">x must not be null.</precondition> // CSV2004: Precondition 'x is whatever' is not a valid condition
-/// <precondition condition="count++ > 0" exception="System.ArgumentOutOfRangeException">The count must be positive.</precondition> // CSV2004: Precondition 'count++ > 0' is not a valid condition
+/// <precondition condition="x is whatever" cref="System.ArgumentNullException">x must not be null.</precondition> // CSV2004: Precondition 'x is whatever' is not a valid condition
+/// <precondition condition="count++ > 0" cref="System.ArgumentOutOfRangeException">The count must be positive.</precondition> // CSV2004: Precondition 'count++ > 0' is not a valid condition
 ```
 
 ### CSV2005: `Malformed postcondition`
@@ -405,7 +407,7 @@ When this diagnostic is reported for a tag, [CSV2006](#csv2006-invalid-condition
 
 ```cs
 /// <postcondition>The result is not negative.</postcondition> // CSV2005: Postcondition is missing the 'condition' attribute
-/// <postcondition condition="result >= 0" exception="System.ArgumentException">The result is not negative.</postcondition> // CSV2005: Postcondition has an unknown 'exception' attribute
+/// <postcondition condition="result >= 0" cref="System.ArgumentException">The result is not negative.</postcondition> // CSV2005: Postcondition has an unknown 'cref' attribute
 ```
 
 ### CSV2006: `Invalid condition in postcondition`
@@ -423,7 +425,7 @@ Postconditions can use the `result` keyword for the return value, as described i
 This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional. It is reported on the name of the tag in its start tag.
 
 ```cs
-/// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
+/// <precondition condition="x is not null" cref="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
 ```
 
 ### Malformed Contract Tags
@@ -432,7 +434,7 @@ A `<precondition>` or `<postcondition>` tag is malformed if one of its required 
 
 Only the first problem found in a tag is reported:
 + The attributes of the tag are examined in source order, and the first one that is not allowed is reported.
-+ Otherwise, the first missing attribute is reported, in the order `condition`, then `exception`.
++ Otherwise, the first missing attribute is reported, in the order `condition`, then `cref`.
 
 A missing attribute is reported on the name of the tag in its start tag. An attribute that is not allowed is reported on that attribute.
 

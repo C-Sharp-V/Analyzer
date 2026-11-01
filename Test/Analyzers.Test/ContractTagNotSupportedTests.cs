@@ -19,7 +19,7 @@ internal sealed class ContractTagNotSupportedTests
 
             public class RecordList
             {
-                /// <{|#0:precondition|} condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <{|#0:precondition|} condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public RecordList(int count)
                 {
                 }
@@ -72,7 +72,7 @@ internal sealed class ContractTagNotSupportedTests
 
             public class RecordList
             {
-                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
                 {{member}}
             }
             """;
@@ -93,7 +93,7 @@ internal sealed class ContractTagNotSupportedTests
 
             public static class Extensions
             {
-                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
                 {{declaration}}
                 {
                     {{member}}
@@ -116,7 +116,7 @@ internal sealed class ContractTagNotSupportedTests
             /// <summary>The kinds of records.</summary>
             public enum Kind
             {
-                /// <{|#0:precondition|} condition="true" exception="System.ArgumentException">The arguments are valid.</precondition>
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
                 First,
             }
             """;
@@ -135,7 +135,7 @@ internal sealed class ContractTagNotSupportedTests
 
             public static class Records
             {
-                /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }

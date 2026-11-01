@@ -116,20 +116,20 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A <precondition> tag is missing the condition or exception attribute, or has an attribute that is not allowed.",
+        description: "A <precondition> tag is missing the condition or cref attribute, or has an attribute that is not allowed.",
         helpLinkUri: $"{HelpLinkBase}CSV2001.md");
 
     /// <summary>
-    /// The descriptor of CSV2002, an exception type that could not be resolved.
+    /// The descriptor of CSV2002, a precondition exception that is not a type.
     /// </summary>
-    public static readonly DiagnosticDescriptor UnresolvedExceptionType = new(
+    public static readonly DiagnosticDescriptor ExceptionIsNotType = new(
         "CSV2002",
         LocalizedText.Create(nameof(Resources.CSV2002Title)),
         LocalizedText.Create(nameof(Resources.CSV2002Message)),
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The exception attribute of a <precondition> tag cannot be resolved as a type, with the same rules as the cref attribute of an <exception> tag.",
+        description: "The cref attribute of a <precondition> tag resolves to a symbol that is not a type, such as a namespace or a method.",
         helpLinkUri: $"{HelpLinkBase}CSV2002.md");
 
     /// <summary>
@@ -142,7 +142,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The exception attribute of a <precondition> tag resolves to a type that is not ArgumentException or a type that derives from it, or to a type that is less accessible than the method.",
+        description: "The cref attribute of a <precondition> tag resolves to a type that is not ArgumentException or a type that derives from it, or to a type that is less accessible than the method.",
         helpLinkUri: $"{HelpLinkBase}CSV2003.md");
 
     /// <summary>

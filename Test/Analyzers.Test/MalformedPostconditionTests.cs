@@ -38,7 +38,7 @@ internal sealed class MalformedPostconditionTests
 
             public static class Numbers
             {
-                /// <postcondition condition="result >= 0" {|#0:exception="System.ArgumentException"|}>The result is not negative.</postcondition>
+                /// <postcondition condition="result >= 0" {|#0:cref="System.ArgumentException"|}>The result is not negative.</postcondition>
                 public static int Square(int value) => value * value;
             }
             """;
@@ -46,7 +46,7 @@ internal sealed class MalformedPostconditionTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition has an unknown 'exception' attribute")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition has an unknown 'cref' attribute")).ConfigureAwait(false);
     }
 
     [Test]

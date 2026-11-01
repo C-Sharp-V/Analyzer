@@ -28,9 +28,9 @@ internal sealed record ContractTag(DocumentationTag Tag)
     public const string ConditionAttributeName = "condition";
 
     /// <summary>
-    /// The name of the <c>exception</c> attribute.
+    /// The name of the <c>cref</c> attribute.
     /// </summary>
-    public const string ExceptionAttributeName = "exception";
+    public const string CrefAttributeName = "cref";
 
     /// <summary>
     /// Gets the name of the tag in its start tag.
@@ -60,7 +60,7 @@ internal sealed record ContractTag(DocumentationTag Tag)
     /// <summary>
     /// Gets the names of the attributes that the tag requires, which are also the only ones it allows.
     /// </summary>
-    public string[] RequiredAttributeNames => IsPrecondition ? [ConditionAttributeName, ExceptionAttributeName] : [ConditionAttributeName];
+    public string[] RequiredAttributeNames => IsPrecondition ? [ConditionAttributeName, CrefAttributeName] : [ConditionAttributeName];
 
     /// <summary>
     /// Finds the first attribute with a name and no prefix.

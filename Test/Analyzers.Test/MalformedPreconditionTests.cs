@@ -19,7 +19,7 @@ internal sealed class MalformedPreconditionTests
 
             public static class Checks
             {
-                /// <{|#0:precondition|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <{|#0:precondition|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -50,7 +50,7 @@ internal sealed class MalformedPreconditionTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition is missing the 'exception' attribute")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition is missing the 'cref' attribute")).ConfigureAwait(false);
     }
 
     [Test]
@@ -61,7 +61,7 @@ internal sealed class MalformedPreconditionTests
 
             public static class Checks
             {
-                /// <precondition {|#0:condtion="x is not null"|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition {|#0:condtion="x is not null"|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -82,7 +82,7 @@ internal sealed class MalformedPreconditionTests
 
             public static class Checks
             {
-                /// <precondition condition="" exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition condition="" cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -100,7 +100,7 @@ internal sealed class MalformedPreconditionTests
 
             public static class Checks
             {
-                /// <precondition condition="x is not null" exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -118,7 +118,7 @@ internal sealed class MalformedPreconditionTests
 
             public static class Checks
             {
-                /// <precondition condition="x is not null" exception="System.ArgumentNullException" {|#0:xml:lang="en"|}>x must not be null.</precondition>
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException" {|#0:xml:lang="en"|}>x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }

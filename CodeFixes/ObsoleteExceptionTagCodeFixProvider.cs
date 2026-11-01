@@ -58,7 +58,7 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
     private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute)
     {
         // The condition cannot be deduced from the exception tag, so it is left empty for the developer to write.
-        string NewAttributes = $"{ContractTag.ConditionAttributeName}=\"\" {ContractTag.ExceptionAttributeName}=\"{attribute.Cref}\"";
+        string NewAttributes = $"{ContractTag.ConditionAttributeName}=\"\" {ContractTag.CrefAttributeName}=\"{attribute.Cref}\"";
         TextChange AttributeChange = new(attribute.Span, NewAttributes);
 
         return attribute.Parent switch

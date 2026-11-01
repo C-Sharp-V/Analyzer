@@ -19,7 +19,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Checks
             {
-                /// <precondition {|#0:condition="x is whatever"|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition {|#0:condition="x is whatever"|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -40,7 +40,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Records
             {
-                /// <precondition {|#0:condition="count++ > 0"|} exception="System.ArgumentOutOfRangeException">The count must be positive.</precondition>
+                /// <precondition {|#0:condition="count++ > 0"|} cref="System.ArgumentOutOfRangeException">The count must be positive.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }
@@ -61,7 +61,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Checks
             {
-                /// <precondition {|#0:condition=""|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition {|#0:condition=""|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -84,7 +84,7 @@ internal sealed class InvalidPreconditionConditionTests
             {
                 private int Limit = 10;
 
-                /// <precondition {|#0:condition="count <= Limit"|} exception="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
+                /// <precondition {|#0:condition="count <= Limit"|} cref="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
                 public void ReadRecords(int count)
                 {
                 }
@@ -105,7 +105,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Records
             {
-                /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
                 {
                 }
@@ -123,7 +123,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Checks
             {
-                /// <precondition condition="x is whatever" exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition condition="x is whatever" cref="System.ArgumentNullException">x must not be null.</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -141,7 +141,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public abstract class Checks
             {
-                /// <precondition {|#0:condition="x is whatever"|} exception="System.ArgumentNullException">x must not be null.</precondition>
+                /// <precondition {|#0:condition="x is whatever"|} cref="System.ArgumentNullException">x must not be null.</precondition>
                 public abstract void Check(string x);
             }
             """;
@@ -162,7 +162,7 @@ internal sealed class InvalidPreconditionConditionTests
             {
                 int Limit { get; }
 
-                /// <precondition condition="count <= Limit" exception="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
+                /// <precondition condition="count <= Limit" cref="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
                 void ReadRecords(int count);
             }
             """;
@@ -178,7 +178,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public partial class Records
             {
-                /// <precondition condition="count >= 0" exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public partial void ReadRecords(int count);
             }
 
@@ -201,7 +201,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Records
             {
-                /// <precondition {|#0:condition="count >= 0"|} exception="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                /// <precondition {|#0:condition="count >= 0"|} cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
                 public static void ReadRecords(out int count)
                 {
                     count = 0;
@@ -223,7 +223,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public class Records
             {
-                /// <precondition {|#0:condition="base.Equals(other)"|} exception="System.ArgumentException">The records must be equal.</precondition>
+                /// <precondition {|#0:condition="base.Equals(other)"|} cref="System.ArgumentException">The records must be equal.</precondition>
                 public void Compare(object other)
                 {
                 }
@@ -246,7 +246,7 @@ internal sealed class InvalidPreconditionConditionTests
             {
                 protected int Limit { get; }
 
-                /// <precondition {|#0:condition="other.Limit > 0"|} exception="System.ArgumentException">The limit must be positive.</precondition>
+                /// <precondition {|#0:condition="other.Limit > 0"|} cref="System.ArgumentException">The limit must be positive.</precondition>
                 protected void Compare(Records other)
                 {
                 }
@@ -269,7 +269,7 @@ internal sealed class InvalidPreconditionConditionTests
             {
                 protected int Limit { get; }
 
-                /// <precondition condition="count <= Limit" exception="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
+                /// <precondition condition="count <= Limit" cref="System.ArgumentOutOfRangeException">The count must not exceed the limit.</precondition>
                 protected void ReadRecords(int count)
                 {
                 }
@@ -287,7 +287,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Numbers
             {
-                /// <precondition condition="result.Length + @result.Length > 0" exception="System.ArgumentException">The text is not empty.</precondition>
+                /// <precondition condition="result.Length + @result.Length > 0" cref="System.ArgumentException">The text is not empty.</precondition>
                 public static int Parse(string result) => result.Length;
             }
             """;
@@ -303,7 +303,7 @@ internal sealed class InvalidPreconditionConditionTests
 
             public static class Checks
             {
-                /// <precondition condition="items.Length is int result" exception="System.ArgumentException">The length is an integer.</precondition>
+                /// <precondition condition="items.Length is int result" cref="System.ArgumentException">The length is an integer.</precondition>
                 public static void Check(int[] items)
                 {
                 }
@@ -344,7 +344,7 @@ internal sealed class InvalidPreconditionConditionTests
 
         public static class Checks
         {
-            /// <precondition {{conditionAttribute}} exception="System.ArgumentException">The arguments are valid.</precondition>
+            /// <precondition {{conditionAttribute}} cref="System.ArgumentException">The arguments are valid.</precondition>
             public static void Check<T>(int count, string text, object items, T value, out int written)
             {
                 written = 0;

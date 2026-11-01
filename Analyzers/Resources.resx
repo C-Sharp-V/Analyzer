@@ -43,10 +43,10 @@
     <value>Precondition {0}</value>
   </data>
   <data name="CSV2002Title" xml:space="preserve">
-    <value>Exception type could not be resolved</value>
+    <value>Exception is not a type</value>
   </data>
   <data name="CSV2002Message" xml:space="preserve">
-    <value>Precondition exception type '{0}' could not be resolved</value>
+    <value>Precondition exception '{0}' does not resolve to a type</value>
   </data>
   <data name="CSV2003Title" xml:space="preserve">
     <value>Invalid exception type</value>

@@ -19,7 +19,7 @@ internal sealed class DescriptionWithoutPeriodTests
 
             public static class Checks
             {
-                /// <{|#0:precondition|} condition="x is not null" exception="System.ArgumentNullException">x must not be null</precondition>
+                /// <{|#0:precondition|} condition="x is not null" cref="System.ArgumentNullException">x must not be null</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -77,7 +77,7 @@ internal sealed class DescriptionWithoutPeriodTests
 
             public static class Checks
             {
-                /// <precondition condition="x is not null" exception="System.ArgumentNullException" />
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException" />
                 public static void Check(string x)
                 {
                 }
@@ -96,7 +96,7 @@ internal sealed class DescriptionWithoutPeriodTests
 
             public static class Checks
             {
-                /// <precondition condition="x is not null" exception="System.ArgumentNullException">{{description}}</precondition>
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException">{{description}}</precondition>
                 public static void Check(string x)
                 {
                 }
@@ -115,7 +115,7 @@ internal sealed class DescriptionWithoutPeriodTests
 
             public static class Checks
             {
-                /// <{|#0:precondition|} condition="x is not null" exception="System.ArgumentNullException">{{description}}</precondition>
+                /// <{|#0:precondition|} condition="x is not null" cref="System.ArgumentNullException">{{description}}</precondition>
                 public static void Check(string x)
                 {
                 }

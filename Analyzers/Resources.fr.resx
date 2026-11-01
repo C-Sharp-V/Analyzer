@@ -148,10 +148,10 @@
     <value>La précondition {0}</value>
   </data>
   <data name="CSV2002Title" xml:space="preserve">
-    <value>Le type d'exception n'a pas pu être résolu</value>
+    <value>L'exception n'est pas un type</value>
   </data>
   <data name="CSV2002Message" xml:space="preserve">
-    <value>Le type d'exception '{0}' de la précondition n'a pas pu être résolu</value>
+    <value>L'exception '{0}' de la précondition ne désigne pas un type</value>
   </data>
   <data name="CSV2003Title" xml:space="preserve">
     <value>Type d'exception non valide</value>
@@ -294,4 +294,4 @@
   <data name="ExceptionTypeLessAccessible" xml:space="preserve">
     <value>est moins accessible que la méthode '{0}'</value>
   </data>
-</root>
+</root>
