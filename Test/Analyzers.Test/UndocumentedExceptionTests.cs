@@ -3,6 +3,7 @@ extern alias Analyzers;
 namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using UndocumentedExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UndocumentedExceptionAnalyzer;
 
@@ -702,5 +703,145 @@ internal sealed class UndocumentedExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // The throws of a method declared not to throw are reported by CSV1005, even if the nothrow tag is malformed.
+    [TestCase("<nothrow/>")]
+    [TestCase("<nothrow>The method does not throw.</nothrow>")]
+    public async Task TestIgnoresMethodDeclaredNotToThrow(string tag)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Reads the content of a file.</summary>
+                /// {{tag}}
+                public static string Read(string path)
+                {
+                    if (!File.Exists(path))
+                        throw new IOException("The file does not exist.");
+
+                    return File.ReadAllText(path);
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The nothrow tag is not supported on constructors (CSV2000), but still turns off this diagnostic.
+    [Test]
+    public async Task TestIgnoresConstructorDeclaredNotToThrow()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                /// <nothrow/>
+                public Reader(string path)
+                {
+                    if (!File.Exists(path))
+                        throw new IOException("The file does not exist.");
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresPrimaryConstructorDeclaredNotToThrow()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public class Base
+            {
+                public Base(string path)
+                {
+                }
+            }
+
+            /// <summary>Reads files.</summary>
+            /// <nothrow/>
+            public class Reader(string path) : Base(path.Length > 0 ? path : throw new IOException("The path is empty."));
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A method with both tags is reported by CSV2010, and checked as usual.
+    [Test]
+    public async Task TestReportsMethodWithNoThrowAndExceptionTags()
+    {
+        const string Source = """
+            using System;
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <exception cref="IOException">The file does not exist.</exception>
+                /// <nothrow/>
+                public static void Check(string path)
+                {
+                    if (!File.Exists(path))
+                        throw new IOException("The file does not exist.");
+
+                    if (path.Length > 100)
+                        {|#0:throw new InvalidOperationException("The path is too long.");|}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // Without a core library that defines Exception, nothing can be thrown and the analyzer does nothing.
+    [Test]
+    public async Task TestIgnoresCompilationWithoutException()
+    {
+        const string Source = """
+            namespace System
+            {
+                public class Object
+                {
+                }
+
+                public abstract class ValueType
+                {
+                }
+
+                public struct Void
+                {
+                }
+            }
+
+            namespace Sample
+            {
+                public static class Checks
+                {
+                    /// <summary>Does nothing.</summary>
+                    public static void Check()
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, new ReferenceAssemblies("none"), isCSharpV: false).ConfigureAwait(false);
     }
 }

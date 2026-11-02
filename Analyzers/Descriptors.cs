@@ -94,6 +94,19 @@ internal static class Descriptors
         customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
     /// <summary>
+    /// The descriptor of CSV1005, an exception that a method declared not to throw may throw.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NoThrowViolation = new(
+        "CSV1005",
+        LocalizedText.Create(nameof(Resources.CSV1005Title)),
+        LocalizedText.Create(nameof(Resources.CSV1005Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A method with a <nothrow> tag and no <exception> tag contains a throw statement or expression for an exception that can escape it. The exceptions of preconditions, ArgumentException and its derived types, are not reported.",
+        helpLinkUri: $"{HelpLinkBase}CSV1005.md");
+
+    /// <summary>
     /// The descriptor of CSV2000, a contract tag on a member other than a method.
     /// </summary>
     public static readonly DiagnosticDescriptor ContractTagNotSupported = new(
@@ -196,4 +209,43 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "The description of a <precondition> or <postcondition> tag does not end with a period. Trailing whitespace is ignored, and an empty description is not reported.",
         helpLinkUri: $"{HelpLinkBase}CSV2007.md");
+
+    /// <summary>
+    /// The descriptor of CSV2008, a malformed <c>&lt;nothrow&gt;</c> tag.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MalformedNoThrow = new(
+        "CSV2008",
+        LocalizedText.Create(nameof(Resources.CSV2008Title)),
+        LocalizedText.Create(nameof(Resources.CSV2008Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A <nothrow> tag has an attribute or content. The tag has no attribute, and no content other than whitespace.",
+        helpLinkUri: $"{HelpLinkBase}CSV2008.md");
+
+    /// <summary>
+    /// The descriptor of CSV2009, a duplicate <c>&lt;nothrow&gt;</c> tag.
+    /// </summary>
+    public static readonly DiagnosticDescriptor DuplicateNoThrow = new(
+        "CSV2009",
+        LocalizedText.Create(nameof(Resources.CSV2009Title)),
+        LocalizedText.Create(nameof(Resources.CSV2009Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A method has more than one <nothrow> tag. Each tag after the first one is reported.",
+        helpLinkUri: $"{HelpLinkBase}CSV2009.md");
+
+    /// <summary>
+    /// The descriptor of CSV2010, a <c>&lt;nothrow&gt;</c> tag in a method that has <c>&lt;exception&gt;</c> tags.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NoThrowWithExceptionTags = new(
+        "CSV2010",
+        LocalizedText.Create(nameof(Resources.CSV2010Title)),
+        LocalizedText.Create(nameof(Resources.CSV2010Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A method has both a <nothrow> tag and <exception> tags. A method declared not to throw cannot throw the exceptions that <exception> tags document, and the exceptions of its preconditions are documented by <precondition> tags.",
+        helpLinkUri: $"{HelpLinkBase}CSV2010.md");
 }

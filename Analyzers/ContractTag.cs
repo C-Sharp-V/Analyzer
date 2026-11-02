@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
-/// Represents a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag in a documentation comment.
+/// Represents a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;nothrow&gt;</c> tag in a documentation comment.
 /// </summary>
 /// <param name="Tag">The documentation tag.</param>
 [DebuggerDisplay("{Tag.LocalName,nq}")]
@@ -21,6 +21,11 @@ internal sealed record ContractTag(DocumentationTag Tag)
     /// The name of the <c>&lt;postcondition&gt;</c> tag.
     /// </summary>
     public const string PostconditionName = "postcondition";
+
+    /// <summary>
+    /// The name of the <c>&lt;nothrow&gt;</c> tag.
+    /// </summary>
+    public const string NoThrowName = "nothrow";
 
     /// <summary>
     /// The name of the <c>condition</c> attribute.
@@ -48,19 +53,32 @@ internal sealed record ContractTag(DocumentationTag Tag)
     public SyntaxList<XmlNodeSyntax> Content => Tag.Content;
 
     /// <summary>
-    /// Gets a value indicating whether the tag is a <c>&lt;precondition&gt;</c> tag.
+    /// Gets the kind of the tag.
     /// </summary>
-    public bool IsPrecondition => Tag.LocalName == PreconditionName;
+    public ContractTagKind Kind => Tag.LocalName switch
+    {
+        PreconditionName => ContractTagKind.Precondition,
+        PostconditionName => ContractTagKind.Postcondition,
+        _ => ContractTagKind.NoThrow,
+    };
 
     /// <summary>
-    /// Gets the name of the tag as it appears in a diagnostic message, in the language of the message.
+    /// Gets the name of a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag as it appears in a diagnostic message, in the language of the message.
     /// </summary>
-    public LocalizableString DisplayName => LocalizedText.Create(IsPrecondition ? nameof(Resources.TagNamePrecondition) : nameof(Resources.TagNamePostcondition));
+    public LocalizableString DisplayName => LocalizedText.Create(Kind == ContractTagKind.Precondition ? nameof(Resources.TagNamePrecondition) : nameof(Resources.TagNamePostcondition));
 
     /// <summary>
-    /// Gets the names of the attributes that the tag requires, which are also the only ones it allows.
+    /// Gets the names of the attributes that a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag requires, which are also the only ones it allows.
     /// </summary>
-    public string[] RequiredAttributeNames => IsPrecondition ? [ConditionAttributeName, CrefAttributeName] : [ConditionAttributeName];
+    public string[] RequiredAttributeNames => Kind == ContractTagKind.Precondition ? [ConditionAttributeName, CrefAttributeName] : [ConditionAttributeName];
+
+    /// <summary>
+    /// Checks whether the documentation comments of a member declare that it does not throw: they have a <c>&lt;nothrow&gt;</c> tag, well-formed or not, and no <c>&lt;exception&gt;</c> tag.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <returns><see langword="true"/> if the member is declared not to throw; otherwise, <see langword="false"/>.</returns>
+    public static bool IsDeclaredNoThrow(SyntaxNode member)
+        => DocumentationTag.HasTag(member, NoThrowName) && !DocumentationTag.HasTag(member, ExceptionTag.TagName);
 
     /// <summary>
     /// Finds the first attribute with a name and no prefix.

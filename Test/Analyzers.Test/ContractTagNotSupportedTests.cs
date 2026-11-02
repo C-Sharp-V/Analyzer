@@ -52,6 +52,50 @@ internal sealed class ContractTagNotSupportedTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'postcondition' is not supported on property 'Count', only on methods")).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task TestReportsNoThrowOnConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <{|#0:nothrow|}/>
+                public RecordList()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'nothrow' is not supported on constructor 'RecordList', only on methods")).ConfigureAwait(false);
+    }
+
+    // Only CSV2000 is reported: a nothrow tag on a member that doesn't support it is not checked for CSV2008, CSV2009 or CSV2010.
+    [Test]
+    public async Task TestReportsOnlyNotSupportedForNoThrowOnProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <exception cref="System.InvalidOperationException">The list is closed.</exception>
+                /// <{|#0:nothrow|} reason="none">The property does not throw.</nothrow>
+                /// <{|#1:nothrow|}/>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'nothrow' is not supported on property 'Count', only on methods"),
+            AnalyzerVerifier.Diagnostic(Id, 1, "Tag 'nothrow' is not supported on property 'Count', only on methods")).ConfigureAwait(false);
+    }
+
     [TestCase("~RecordList() { }", "finalizer", "RecordList")]
     [TestCase("public static RecordList operator +(RecordList a, RecordList b) => a;", "operator", "+")]
     [TestCase("public static implicit operator int(RecordList list) => 0;", "conversion operator", "int")]

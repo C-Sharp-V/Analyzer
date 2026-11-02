@@ -8,7 +8,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 /// <summary>
 /// Reports exceptions that a method may throw but does not document (CSV1001).
@@ -17,8 +16,6 @@ using Microsoft.CodeAnalysis.Operations;
 public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
 {
     private const string ExceptionName = "System.Exception";
-    private const string OutOfMemoryExceptionName = "System.OutOfMemoryException";
-    private const string StackOverflowExceptionName = "System.StackOverflowException";
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptors.UndocumentedException];
@@ -37,7 +34,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
             if (start.Compilation.GetTypeByMetadataName(ExceptionName) is not INamedTypeSymbol ExceptionType)
                 return;
 
-            List<INamedTypeSymbol> IgnoredTypeList = GetIgnoredTypes(start.Compilation);
+            List<INamedTypeSymbol> IgnoredTypeList = EscapingThrow.GetOutOfScopeTypes(start.Compilation);
             _ = ArgumentExceptionHelper.TryGetType(start.Compilation, out INamedTypeSymbol? ArgumentException);
 
             start.RegisterSyntaxNodeAction(
@@ -51,21 +48,11 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static List<INamedTypeSymbol> GetIgnoredTypes(Compilation compilation)
-    {
-        List<INamedTypeSymbol> IgnoredTypeList = [];
-
-        foreach (string Name in new[] { OutOfMemoryExceptionName, StackOverflowExceptionName })
-            if (compilation.GetTypeByMetadataName(Name) is INamedTypeSymbol Type)
-                IgnoredTypeList.Add(Type);
-
-        return IgnoredTypeList;
-    }
-
     private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> ignoredTypeList, INamedTypeSymbol? argumentException)
     {
-        // The diagnostic only applies to code with at least one documentation tag.
+        // The diagnostic only applies to code with at least one documentation tag, and the throws of code declared not to throw are reported by CSV1005.
         if (!DocumentationTag.GetTags(context.Node).Any() ||
+            ContractTag.IsDeclaredNoThrow(context.Node) ||
             DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedCode { IsConstructor: var IsConstructor } Code ||
             (context.Node is BaseTypeDeclarationSyntax && !IsConstructor))
         {
@@ -83,35 +70,13 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
             SkippedTypeList.Add(argumentException);
 
         SemanticModelProvider Models = new(context.SemanticModel);
-        HashSet<ITypeSymbol> ReportedTypeSet = new(SymbolEqualityComparer.Default);
 
-        foreach (IThrowOperation Throw in GetThrows(Models, Code))
-        {
-            if (ThrownType.Get(Throw, Models, exceptionType) is not ITypeSymbol Thrown ||
-                SymbolEqualityComparer.Default.Equals(Thrown, exceptionType) ||
-                SkippedTypeList.Any(type => TypeHelper.IsOrDerivesFrom(Thrown, type)) ||
-                DocumentedTypeList.Any(type => TypeHelper.IsOrDerivesFrom(Thrown, type)) ||
-                ReportedTypeSet.Contains(Thrown) ||
-                !ExceptionEscape.CanEscape(Models, Throw.Syntax, Thrown, context.CancellationToken) ||
-                !IsReachable(Models, Throw.Syntax) ||
-                !ReportedTypeSet.Add(Thrown))
-            {
-                continue;
-            }
-
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UndocumentedException, Throw.Syntax.GetLocation(), Code.Kind, Code.Name, Thrown.Name));
-        }
+        foreach (EscapingThrow Throw in EscapingThrow.GetFirstOfEachType(Models, Code, exceptionType, type => IsIgnored(type, exceptionType, SkippedTypeList, DocumentedTypeList), context.CancellationToken))
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UndocumentedException, Throw.Operation.Syntax.GetLocation(), Code.Kind, Code.Name, Throw.Type.Name));
     }
 
-    private static IEnumerable<IThrowOperation> GetThrows(SemanticModelProvider models, DocumentedCode code)
-        => code.Roots.Select(root => models.GetModel(root.SyntaxTree).GetOperation(root))
-                     .OfType<IOperation>()
-                     .SelectMany(OperationWalker.GetOperations)
-                     .OfType<IThrowOperation>();
-
-    // A throw that cannot be reached throws nothing. A throw expression outside a statement, such as in an initializer, runs whenever the code runs.
-    private static bool IsReachable(SemanticModelProvider models, SyntaxNode node)
-        => node.FirstAncestorOrSelf<StatementSyntax>() is not StatementSyntax Statement ||
-           models.GetModel(Statement.SyntaxTree).AnalyzeControlFlow(Statement) is not ControlFlowAnalysis Analysis ||
-           Analysis.StartPointIsReachable;
+    private static bool IsIgnored(ITypeSymbol type, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList, List<INamedTypeSymbol> documentedTypeList)
+        => SymbolEqualityComparer.Default.Equals(type, exceptionType) ||
+           skippedTypeList.Any(skipped => TypeHelper.IsOrDerivesFrom(type, skipped)) ||
+           documentedTypeList.Any(documented => TypeHelper.IsOrDerivesFrom(type, documented));
 }

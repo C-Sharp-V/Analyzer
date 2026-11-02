@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports problems in <c>&lt;precondition&gt;</c> and <c>&lt;postcondition&gt;</c> tags (CSV2000 to CSV2007).
+/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;nothrow&gt;</c> tags (CSV2000 to CSV2010).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
@@ -25,6 +25,9 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
         Descriptors.MalformedPostcondition,
         Descriptors.InvalidPostconditionCondition,
         Descriptors.DescriptionWithoutPeriod,
+        Descriptors.MalformedNoThrow,
+        Descriptors.DuplicateNoThrow,
+        Descriptors.NoThrowWithExceptionTags,
     ];
 
     /// <inheritdoc/>
@@ -63,23 +66,36 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeMember(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, bool isCSharpV, List<ContractCondition> conditionList)
     {
-        foreach (ContractTag Tag in GetContractTags(member))
+        List<ContractTag> TagList = [.. GetContractTags(member)];
+
+        if (member is not MethodDeclarationSyntax Method)
         {
-            if (member is MethodDeclarationSyntax Method)
-                AnalyzeMethodTag(context, Method, Tag, isCSharpV, conditionList);
-            else
+            foreach (ContractTag Tag in TagList)
                 ReportNotSupported(context, member, Tag);
+
+            return;
         }
+
+        foreach (ContractTag Tag in TagList)
+            AnalyzeMethodTag(context, Method, Tag, isCSharpV, conditionList);
+
+        AnalyzeNoThrowTags(context, Method, TagList);
     }
 
     private static void AnalyzeMethodTag(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag, bool isCSharpV, List<ContractCondition> conditionList)
     {
+        if (tag.Kind == ContractTagKind.NoThrow)
+        {
+            AnalyzeNoThrowTag(context, tag);
+            return;
+        }
+
         AnalyzeDescription(context, tag);
 
         if (IsMalformed(context, tag))
             return;
 
-        if (tag.IsPrecondition)
+        if (tag.Kind == ContractTagKind.Precondition)
             AnalyzeExceptionType(context, method, tag);
 
         if (isCSharpV)
@@ -88,6 +104,6 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
 
     private static IEnumerable<ContractTag> GetContractTags(MemberDeclarationSyntax member)
         => DocumentationTag.GetTags(member)
-                           .Where(tag => tag.LocalName is ContractTag.PreconditionName or ContractTag.PostconditionName)
+                           .Where(tag => tag.LocalName is ContractTag.PreconditionName or ContractTag.PostconditionName or ContractTag.NoThrowName)
                            .Select(tag => new ContractTag(tag));
 }

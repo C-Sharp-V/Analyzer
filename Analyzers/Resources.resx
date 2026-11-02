@@ -78,6 +78,24 @@
   <data name="CSV2007Message" xml:space="preserve">
     <value>{0} description should end with a period</value>
   </data>
+  <data name="CSV2008Title" xml:space="preserve">
+    <value>Malformed nothrow</value>
+  </data>
+  <data name="CSV2008Message" xml:space="preserve">
+    <value>Tag 'nothrow' {0}</value>
+  </data>
+  <data name="CSV2009Title" xml:space="preserve">
+    <value>Duplicate nothrow</value>
+  </data>
+  <data name="CSV2009Message" xml:space="preserve">
+    <value>Method '{0}' has more than one 'nothrow' tag</value>
+  </data>
+  <data name="CSV2010Title" xml:space="preserve">
+    <value>Nothrow with exception tags</value>
+  </data>
+  <data name="CSV2010Message" xml:space="preserve">
+    <value>Tag 'nothrow' is not valid in method '{0}', which documents exceptions</value>
+  </data>
   <data name="CSV1003Title" xml:space="preserve">
     <value>Local variable 'result' is not the return value</value>
   </data>
@@ -89,6 +107,12 @@
   </data>
   <data name="CSV1004Message" xml:space="preserve">
     <value>The C#V compiler checks contracts only if 'GenerateDocumentationFile' is set to 'true'</value>
+  </data>
+  <data name="CSV1005Title" xml:space="preserve">
+    <value>Method declared not to throw may throw</value>
+  </data>
+  <data name="CSV1005Message" xml:space="preserve">
+    <value>Method '{0}' is declared not to throw, but may throw '{1}'</value>
   </data>
   <data name="CodeKindMethod" xml:space="preserve">
     <value>Method</value>
@@ -182,6 +206,9 @@
   </data>
   <data name="MalformedMissingAttribute" xml:space="preserve">
     <value>is missing the '{0}' attribute</value>
+  </data>
+  <data name="MalformedNotEmpty" xml:space="preserve">
+    <value>must be empty</value>
   </data>
   <data name="ExceptionTypeNotArgumentException" xml:space="preserve">
     <value>does not derive from 'ArgumentException'</value>

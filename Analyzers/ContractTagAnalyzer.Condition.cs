@@ -30,7 +30,7 @@ public sealed partial class ContractTagAnalyzer
 
         string Text = ContractTag.GetValue(Attribute);
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: method.SyntaxTree.Options, consumeFullText: true);
-        ContractCondition Condition = new(method, Attribute, Text, Expression, IsPostcondition: !tag.IsPrecondition);
+        ContractCondition Condition = new(method, Attribute, Text, Expression, IsPostcondition: tag.Kind == ContractTagKind.Postcondition);
 
         if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) ||
             (Condition.IsPostcondition && DeclaresResultVariable(Expression)))

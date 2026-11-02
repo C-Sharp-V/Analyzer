@@ -12,7 +12,7 @@ public sealed partial class ContractTagAnalyzer
 {
     private static bool IsMalformed(SemanticModelAnalysisContext context, ContractTag tag)
     {
-        DiagnosticDescriptor Descriptor = tag.IsPrecondition ? Descriptors.MalformedPrecondition : Descriptors.MalformedPostcondition;
+        DiagnosticDescriptor Descriptor = tag.Kind == ContractTagKind.Precondition ? Descriptors.MalformedPrecondition : Descriptors.MalformedPostcondition;
         string[] RequiredNameList = tag.RequiredAttributeNames;
 
         foreach (XmlAttributeSyntax Attribute in tag.Attributes)

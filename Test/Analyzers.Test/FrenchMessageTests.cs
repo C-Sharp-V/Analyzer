@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
 using DocumentationModeAnalyzer = Analyzers::CSharpV.Analyzers.DocumentationModeAnalyzer;
+using NoThrowViolationAnalyzer = Analyzers::CSharpV.Analyzers.NoThrowViolationAnalyzer;
 using ResultLocalAnalyzer = Analyzers::CSharpV.Analyzers.ResultLocalAnalyzer;
 using UndocumentedExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UndocumentedExceptionAnalyzer;
 
@@ -49,6 +50,33 @@ internal sealed class FrenchMessageTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic("CSV1001", 0, "La méthode 'Read' peut lever l'exception 'IOException', qui n'est pas documentée")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestNoThrowViolation()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <nothrow/>
+                public static string Read(string path)
+                {
+                    if (!File.Exists(path))
+                        {|#0:throw new IOException("The file does not exist.");|}
+
+                    return File.ReadAllText(path);
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV1005", 0, "La méthode 'Read' est déclarée ne pas lever d'exception, mais peut lever l'exception 'IOException'")).ConfigureAwait(false);
     }
 
     [Test]
@@ -140,6 +168,48 @@ internal sealed class FrenchMessageTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic("CSV2007", 0, "La description de la postcondition devrait se terminer par un point")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestMalformedNoThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <nothrow {|#0:reason="none"|}/>
+                /// <{|#1:nothrow|}>The method does not throw.</nothrow>
+                public static int Sum(int a, int b) => a + b;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2008", 0, "La balise 'nothrow' a un attribut 'reason' inconnu"),
+            AnalyzerVerifier.Diagnostic("CSV2008", 1, "La balise 'nothrow' doit être vide"),
+            AnalyzerVerifier.Diagnostic("CSV2009", 1, "La méthode 'Sum' a plus d'une balise 'nothrow'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestNoThrowWithExceptionTags()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <exception cref="System.IO.IOException">The file cannot be read.</exception>
+                /// <{|#0:nothrow|}/>
+                public static string Read(string path) => path;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2010", 0, "La balise 'nothrow' n'est pas valide dans la méthode 'Read', qui documente des exceptions")).ConfigureAwait(false);
     }
 
     [Test]

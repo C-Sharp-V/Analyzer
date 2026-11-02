@@ -43,6 +43,15 @@ internal sealed record DocumentationTag(XmlNameSyntax Name, SyntaxList<XmlAttrib
     }
 
     /// <summary>
+    /// Checks whether the documentation comments of a member have a top-level tag with a name and no prefix.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <param name="localName">The name of the tag.</param>
+    /// <returns><see langword="true"/> if the member has at least one such tag, whatever its attributes and content; otherwise, <see langword="false"/>.</returns>
+    public static bool HasTag(SyntaxNode member, string localName)
+        => GetTags(member).Any(tag => tag.LocalName == localName);
+
+    /// <summary>
     /// Finds the first attribute with a name and no prefix.
     /// </summary>
     /// <param name="name">The name of the attribute.</param>

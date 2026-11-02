@@ -33,10 +33,11 @@ To use a more recent catalog without a new version of the analyzer, a project re
 
 All diagnostic identifiers begin with the CSV prefix followed by a number in the thousands. Ex: CSV1002.
 
-Each diagnostic belongs to one of three categories:
+Each diagnostic belongs to one of four categories:
 + `Documentation`, for diagnostics that check what an XML documentation comment states or how it is written.
 + `Contracts`, for diagnostics that check whether a code contract is valid.
 + `Naming`, for diagnostics that check names that can be misread.
++ `Style`, for diagnostics that check how an XML documentation comment is laid out, without changing what it states.
 
 The following table lists the diagnostics with their category, their default severity, whether they have a code fix, the compilers they run on, as described in [Recognizing The C#V Compiler](#recognizing-the-cv-compiler), and their help page.
 
@@ -47,6 +48,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) | Documentation | Warning | No | All | [CSV1002.md](CSV1002.md)
 [CSV1003](#csv1003-local-variable-result-is-not-the-return-value) | Naming | Warning | No | C#V only | [CSV1003.md](CSV1003.md)
 [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) | Documentation | Warning | No | C#V only | [CSV1004.md](CSV1004.md)
+[CSV1005](#csv1005-method-declared-not-to-throw-may-throw) | Documentation | Warning | No | All | [CSV1005.md](CSV1005.md)
 [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2000.md](CSV2000.md)
 [CSV2001](#csv2001-malformed-precondition) | Documentation | Warning | No | All | [CSV2001.md](CSV2001.md)
 [CSV2002](#csv2002-exception-is-not-a-type) | Documentation | Warning | No | All | [CSV2002.md](CSV2002.md)
@@ -55,6 +57,10 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV2005](#csv2005-malformed-postcondition) | Documentation | Warning | No | All | [CSV2005.md](CSV2005.md)
 [CSV2006](#csv2006-invalid-condition-in-postcondition) | Contracts | Warning | No | C#V only | [CSV2006.md](CSV2006.md)
 [CSV2007](#csv2007-description-should-end-with-a-period) | Documentation | Warning | No | All | [CSV2007.md](CSV2007.md)
+[CSV2008](#csv2008-malformed-nothrow) | Documentation | Warning | No | All | [CSV2008.md](CSV2008.md)
+[CSV2009](#csv2009-duplicate-nothrow) | Documentation | Warning | No | All | [CSV2009.md](CSV2009.md)
+[CSV2010](#csv2010-nothrow-with-exception-tags) | Documentation | Warning | No | All | [CSV2010.md](CSV2010.md)
+[CSV2100](#csv2100-contract-tags-out-of-order) | Style | Info | Yes | All | [CSV2100.md](CSV2100.md)
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
 
@@ -70,7 +76,7 @@ All classes representing objects manipulated by the analyzer are imported from t
 
 This section describes the new documentation tags that the analyzer supports. In practice the Roslyn compiler tolerates tags it doesn't know about, but the analyzer requires a precise definition.
 
-The `<precondition>` and `<postcondition>` tags apply to methods only. Constructors, finalizers, operators, conversion operators, and the accessors of properties, indexers and events are excluded. This may change in a future version. A tag on any other member, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member).
+The `<precondition>`, `<postcondition>` and `<nothrow>` tags, called contract tags, apply to methods only. Constructors, finalizers, operators, conversion operators, and the accessors of properties, indexers and events are excluded. This may change in a future version. A tag on any other member, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member).
 
 ### The `<precondition>` Tag
 
@@ -134,6 +140,35 @@ public class MoreMath
 }
 ```
 
+### The `<nothrow>` Tag
+
+This tag declares that a method throws no exception other than those of its preconditions. It sets the `NoThrow` member of the method contract, as specified in the [Data Model][data-model-spec].
+
+Syntax:
+
+`<nothrow/>`
+
+The tag has no attribute and no content ([CSV2008](#csv2008-malformed-nothrow)). A method has at most one `<nothrow>` tag ([CSV2009](#csv2009-duplicate-nothrow)), and a method with a `<nothrow>` tag has no `<exception>` tag ([CSV2010](#csv2010-nothrow-with-exception-tags)): the exceptions of its preconditions are documented by `<precondition>` tags.
+
+The exceptions that a method can throw in any circumstances are out of scope: `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types. `NullReferenceException` is not out of scope: a method that can throw it, explicitly or by dereferencing a null reference, for example because an argument is not checked by a precondition, must not have a `<nothrow>` tag.
+
+Example:
+
+```cs
+public class MoreMath
+{
+    /// <precondition condition="values is not null" cref="ArgumentNullException">
+    /// The values are required.
+    /// </precondition>
+    /// <nothrow/>
+    public static int Count(int[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return values.Length;
+    }
+}
+```
+
 ## Recognizing The C#V Compiler
 
 For some diagnostics the analyzer needs to know if the compiler is the regular Roslyn compiler, or the custom C#V compiler. This is done by checking the `build_property.build_with_csharpv` property in `AnalyzerConfigOptionsProvider.GlobalOptions`: if the property exists and its value is `true`, compared case-insensitively, then the compiler is C#V, otherwise it is not.
@@ -157,7 +192,7 @@ The table in the [Architecture](#architecture) section states which compilers ea
 
 These diagnostics are reported for regular C# code without considering C#V extensions, and are suitable for any C# program. Some of them run only with the C#V compiler, as stated in the table of the [Architecture](#architecture) section, but they don't make use of C#V extensions.
 
-In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`.
+In [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), a method is a method that supports contract tags, as stated in the [New Tags](#new-tags) section. In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`.
 
 The code of a constructor includes the code that runs as part of it:
 + The constructor initializer, `: base(…)` or `: this(…)`.
@@ -198,6 +233,8 @@ Unreachable `throw` statements and expressions are not considered either, since 
 An exception can escape the method unless a `catch` clause stops it, according to the [Exception Escape](#exception-escape) rules below.
 
 The `<inheritdoc>` tag is not resolved: an exception documented only in the inherited documentation is reported as undocumented.
+
+This diagnostic is not reported for a method that has a `<nothrow>` tag and no `<exception>` tag: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw) reports its `throw` statements and expressions instead.
 
 The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first reachable `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
 
@@ -261,7 +298,7 @@ A local function or a lambda is treated as a `private` member. A delegate invoca
 
 It checks all `<exception>` documentation tags in a method and for each of them makes sure that one of these conditions holds true:
 + There is a call to a member that is not `private`. In this case:
-  * The analyzer uses the contract catalog to find the member contract. If the contract is found and its `NoThrow` member is `true`, the member can only throw the exceptions of its preconditions and those of its `Exceptions` member: if the exception is not one of them, the analyzer assumes the member cannot throw it. If the contract has an `InheritDoc` member, the analyzer follows it to the inherited contract.
+  * The analyzer uses the contract catalog to find the member contract. If the contract is found and its `NoThrow` member is `true`, the member can only throw the exceptions of its preconditions: if the exception is not one of them, the analyzer assumes the member cannot throw it. If the contract has an `InheritDoc` member, the analyzer follows it to the inherited contract.
   * Otherwise, the member could throw the exception, and that's all we need to know. This includes a contract whose `NoThrow` member is `false`, since its list of exceptions is not necessarily exhaustive, as stated in the [Data Model][data-model-spec].
 + There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively).
 + The method contains a `throw` statement or expression, or other elements that can throw it:
@@ -332,15 +369,41 @@ The analyzer does not set `GenerateDocumentationFile` itself.
 warning CSV1004: The C#V compiler checks contracts only if 'GenerateDocumentationFile' is set to 'true'
 ```
 
+### CSV1005: `Method declared not to throw may throw`
+
+This diagnostic applies to a method that has at least one `<nothrow>` tag, well-formed or not, and no `<exception>` tag. A method with both is reported by [CSV2010](#csv2010-nothrow-with-exception-tags) instead, and [CSV1001](#csv1001-method-may-throw-undocumented-exception) checks it as usual.
+
+It looks for `throw` statements and `throw` expressions in the method, and only for them: calls and other elements that can throw are not considered. The `throw` statements and expressions examined, and the type of their exception, are those of [CSV1001](#csv1001-method-may-throw-undocumented-exception): those inside a lambda, an anonymous method or a local function, and those that are unreachable, are not considered. The exception must be able to escape the method, according to the [Exception Escape](#exception-escape) rules.
+
+The following exceptions are ignored:
++ `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, which are out of scope as stated in [The `<nothrow>` Tag](#the-nothrow-tag) section.
++ `ArgumentException` and any exception that derives from it, which are assumed to be thrown when a precondition is not met, as in [CSV1001](#csv1001-method-may-throw-undocumented-exception).
+
+Unlike [CSV1001](#csv1001-method-may-throw-undocumented-exception), this diagnostic does not ignore a `throw` of the root type `Exception`, and neither does it ignore `NullReferenceException`.
+
+The diagnostic is reported once per exception type, on the first reachable `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method and the type of the exception.
+
+```cs
+/// <summary>Reads the content of a file.</summary>
+/// <nothrow/>
+public static string Read(string path)
+{
+    if (!File.Exists(path))
+        throw new IOException("The file does not exist."); // CSV1005: Method 'Read' is declared not to throw, but may throw 'IOException'
+
+    return File.ReadAllText(path);
+}
+```
+
 ## New Tags Diagnostics
 
-These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>` and `<postcondition>`.
+These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>`, `<postcondition>` and `<nothrow>`.
 
 When [CSV2004](#csv2004-invalid-condition-in-precondition) or [CSV2006](#csv2006-invalid-condition-in-postcondition) detects an error, there will be additional error messages (still unspecified) to help the user pinpoint the exact error. These messages, when specified and implemented, will be reported during the analysis as the condition text is parsed.
 
 ### CSV2000: `Contract tag not supported on this member`
 
-This diagnostic is reported in any `<precondition>` or `<postcondition>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, an extension block, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`. An extension block has no name, and the message names it after the type of its receiver, such as `extension block 'string'`.
+This diagnostic is reported in any `<precondition>`, `<postcondition>` or `<nothrow>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, an extension block, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`. An extension block has no name, and the message names it after the type of its receiver, such as `extension block 'string'`.
 
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 
@@ -428,6 +491,37 @@ This diagnostic is reported in any `<precondition>` or `<postcondition>` tag wit
 /// <precondition condition="x is not null" cref="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
 ```
 
+### CSV2008: `Malformed nothrow`
+
+This diagnostic is reported in any `<nothrow>` tag that is malformed. A `<nothrow>` tag has no attribute and no content. Only the first problem found in a tag is reported:
++ The first attribute of the tag, in source order, is reported on that attribute.
++ Otherwise, if the tag has content, it is reported on the name of the tag in its start tag. Content is a child element, or text that is not whitespace once the `///` prefixes are removed: `<nothrow></nothrow>`, with nothing or only whitespace between the start tag and the end tag, is well-formed. The text of a CDATA section is text like any other. An XML comment or a processing instruction is not content: `<nothrow><!-- Checked by the tests. --></nothrow>` is well-formed.
+
+```cs
+/// <nothrow cref="System.IO.IOException"/> // CSV2008: Tag 'nothrow' has an unknown 'cref' attribute
+/// <nothrow>The method does not throw.</nothrow> // CSV2008: Tag 'nothrow' must be empty
+```
+
+A malformed `<nothrow>` tag still declares that the method does not throw: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), [CSV2009](#csv2009-duplicate-nothrow) and [CSV2010](#csv2010-nothrow-with-exception-tags) consider it like any other `<nothrow>` tag.
+
+### CSV2009: `Duplicate nothrow`
+
+This diagnostic is reported in each `<nothrow>` tag of a method that follows the first one, in source order. It is reported on the name of the tag in its start tag.
+
+```cs
+/// <nothrow/>
+/// <nothrow/> // CSV2009: Method 'Sum' has more than one 'nothrow' tag
+```
+
+### CSV2010: `Nothrow with exception tags`
+
+This diagnostic is reported in the first `<nothrow>` tag of a method that also has at least one `<exception>` tag. A method declared not to throw cannot throw the exceptions documented by `<exception>` tags, and the exceptions of its preconditions are documented by `<precondition>` tags. All `<exception>` tags count, including those for `ArgumentException` or a type derived from it, which [CSV1000](#csv1000-tag-exception-is-obsolete) reports as obsolete, for `Exception`, and those whose `cref` attribute the compiler could not resolve. It is reported on the name of the tag in its start tag.
+
+```cs
+/// <exception cref="System.IO.IOException">The file cannot be read.</exception>
+/// <nothrow/> // CSV2010: Tag 'nothrow' is not valid in method 'Read', which documents exceptions
+```
+
 ### Malformed Contract Tags
 
 A `<precondition>` or `<postcondition>` tag is malformed if one of its required attributes is missing, or if it has an attribute that is not allowed. The required and allowed attributes are stated by [CSV2001](#csv2001-malformed-precondition) for `<precondition>`, and by [CSV2005](#csv2005-malformed-postcondition) for `<postcondition>`.
@@ -499,6 +593,36 @@ Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFac
 
 The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
 
+## Style Diagnostics
+
+These diagnostics check how a documentation comment is laid out. They report nothing about what the comment states. Their identifiers start at CSV2100.
+
+### CSV2100: `Contract tags out of order`
+
+This diagnostic checks the order of the tags that state the contract of a member in its documentation comment. These tags fall in three groups:
++ `precondition`: the `<precondition>` tags.
++ `exception`: the `<exception>` and `<nothrow>` tags. A method has either one or the other ([CSV2010](#csv2010-nothrow-with-exception-tags)), so they share a group.
++ `postcondition`: the `<postcondition>` tags.
+
+The order of the groups is read from the `csharpv_contract_tag_order` option of the `.editorconfig` file that applies to the syntax tree, through `AnalyzerConfigOptionsProvider.GetOptions`. Its value is the list of the three group names, separated by commas, each one exactly once. Whitespace around a name is ignored, and names are compared case-insensitively. The default order, used when the option is missing or its value is not valid, is:
+
+```ini
+csharpv_contract_tag_order = precondition, exception, postcondition
+```
+
+The tags of the three groups are examined in source order, and other tags are ignored. The diagnostic is reported on the first tag whose group comes before the group of a tag that precedes it, on the name of the tag in its start tag. It is reported at most once per documentation comment. Its message names this tag and the first tag that precedes it with a group that comes later.
+
+```cs
+/// <summary>Reads records.</summary>
+/// <postcondition condition="result >= 0">The result is not negative.</postcondition>
+/// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2100: Tag 'precondition' should be placed before tag 'postcondition'
+public static int ReadRecords(int count)
+```
+
+The diagnostic applies to the documentation comment of any member or type, including those where a tag is not supported, such as a `<precondition>` tag on a constructor, which is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member). Malformed tags are ordered like the other tags of their group.
+
+A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text.
+
 ## Features That Will Be Added In The Future
 
 ### Code Contract Diagnostics
@@ -512,6 +636,43 @@ This diagnostic is reported for each error detected by the Dafny compiler. Error
 The analyzer receives the file of Dafny errors as an `AdditionalFiles` item, and reads its content through `AnalyzerOptions.AdditionalFiles`, never with `System.IO`. This way the compiler and the IDE know the file is an input of the analysis, and run the analyzer again when it changes. The requirements are:
 + The `AdditionalFiles` item is declared explicitly, with a fixed path, even when the file does not exist yet, so that the IDE knows it from the start.
 + The diagnostic is reported from per-file actions (syntax tree or semantic model), not from a compilation-end action, so that it is refreshed during background analysis in the IDE and not only during a build or full solution analysis.
+
+### Suggesting The `<nothrow>` Tag
+
+A future diagnostic, with no identifier assigned yet, will suggest adding a `<nothrow>` tag. It is postponed until the analyzer can use the flow analysis of the [Code Contract Diagnostics](#code-contract-diagnostics): without it, most methods cannot be proven not to throw. For example, an array element access such as `buffer[index]` can throw `IndexOutOfRangeException` unless the analysis proves that `index` is within the bounds of the array. The rules below are a draft, written before that analysis was available.
+
+The diagnostic suggests adding a `<nothrow>` tag to a method that can be proven to throw no exception other than those of its preconditions. It is an information: a method that cannot be proven not to throw is not reported, and with the current contract catalog, most methods that call members of other assemblies are not. It is reported more often as contracts cover more members.
+
+It applies to a method that:
++ Has at least one documentation tag, as for [CSV1001](#csv1001-method-may-throw-undocumented-exception).
++ Has no `<nothrow>`, `<exception>` or `<inheritdoc>` tag.
++ Has a body. For a partial method, the code is the code of its implementation.
++ Is not an `async` method or an iterator, since the exceptions of their code are not thrown by the call but stored in the task or thrown during the enumeration.
+
+The method can be proven not to throw if every element of its code that can throw an exception is proven not to throw, or throws an exception that cannot escape the method, according to the [Exception Escape](#exception-escape) rules. An element that can throw an exception of an unknown type is examined with these rules as if it threw `Exception`: only a `catch` clause that catches `Exception` stops it. The elements are:
++ The `throw` statements and expressions, as examined by [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), with the same exceptions ignored: a `throw` of `ArgumentException` or a type derived from it does not prevent reporting the diagnostic, so that a method that only checks its arguments can be declared not to throw.
++ The elements that can throw listed in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), except the access to a static member of the type that contains the method, or of one of its base types, which are already initialized when the method runs.
++ Pointer operations in unsafe code, which [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) treats as not throwing, can throw here. They prevent reporting the diagnostic.
++ The calls, as defined in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw). A call is proven not to throw if it is a call to:
+  * A member of a referenced assembly whose contract in the contract catalog has its `NoThrow` member set to `true`, following `InheritDoc` as in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw).
+  * A member of the compilation that has a `<nothrow>` tag and no `<exception>` tag.
+  * A `private` member of the compilation without a `<nothrow>` tag, a local function or a lambda, that is proven not to throw with the rules of this section, recursively. Such a member that is an `async` method or an iterator is not proven not to throw. The rest of the documentation of such a member does not matter. As in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), any member already encountered is treated as not throwing. Unlike [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a member at the depth limit of 64 is treated as throwing, since nothing is proven about it.
+  * A delegate or function pointer invocation, and a call to any other member, are not proven not to throw.
++ The dereferences of a null reference (`NullReferenceException`), described below.
+
+The preconditions of a called member are assumed to be met: the exceptions they throw are not considered. Checking that a caller meets the preconditions of the members it calls is the role of the code contract checks (see [CSV3000](#csv3000-code-contract-error)). Likewise, a virtual or interface member is assumed to be implemented according to its contract.
+
+A dereference is any operation for which the compiler would report a dereference of a possibly null reference (CS8602) if the expression could be null, such as a member access, an element access, or an invocation of an instance member on an expression of a reference type. The analyzer uses the null-state that the compiler computes for the dereferenced expression, with the following changes:
++ Where the nullable analysis is disabled, any expression of a reference type may be null.
++ An expression with the null-forgiving operator `!` may be null.
++ A parameter of a reference type of the analyzed method may be null, unless the method has a precondition whose condition is `p is not null` or `p != null`, where `p` is the parameter, or whose condition is a `&&` operation with one of these as an operand, at any depth. The nullable annotation of the parameter is not enough: a caller can pass `null` anyway. In a member analyzed recursively, the nullable annotations of the parameters are trusted, since all its callers are in the compilation, where the compiler checks their arguments.
+
+The diagnostic is reported on the name of the method in its declaration. Its message names the method.
+
+```cs
+/// <summary>Computes the sum of two values.</summary>
+public static int Sum(int a, int b) => a + b; // Method 'Sum' does not throw, consider adding a <nothrow/> tag
+```
 
 [data-model-spec]: https://github.com/C-Sharp-V/DataModel/blob/master/Doc/DataModel-Specification.md
 [contract-catalog-spec]: https://github.com/C-Sharp-V/contractCatalog/blob/master/Doc/ContractCatalog-Specification.md

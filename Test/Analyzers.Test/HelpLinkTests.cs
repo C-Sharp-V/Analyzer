@@ -21,7 +21,7 @@ internal sealed class HelpLinkTests
     [Test]
     public void TestAllDescriptorsAreFound()
     {
-        string[] ExpectedIdList = ["CSV1000", "CSV1001", "CSV1002", "CSV1003", "CSV1004", "CSV2000", "CSV2001", "CSV2002", "CSV2003", "CSV2004", "CSV2005", "CSV2006", "CSV2007"];
+        string[] ExpectedIdList = ["CSV1000", "CSV1001", "CSV1002", "CSV1003", "CSV1004", "CSV1005", "CSV2000", "CSV2001", "CSV2002", "CSV2003", "CSV2004", "CSV2005", "CSV2006", "CSV2007", "CSV2008", "CSV2009", "CSV2010"];
         List<string> IdList = [.. GetDescriptors().Select(p => p.Id).Order(StringComparer.Ordinal)];
 
         Assert.That(IdList, Is.EqualTo(ExpectedIdList));

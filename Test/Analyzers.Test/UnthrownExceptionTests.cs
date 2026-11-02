@@ -2,6 +2,9 @@ extern alias Analyzers;
 
 namespace CSharpV.Analyzers.Test;
 
+using System;
+using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
@@ -1125,5 +1128,48 @@ internal sealed class UnthrownExceptionTests
         MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The private members at depth 0 to 63 are examined, the throw at the end of the chain is found.
+    [Test]
+    public async Task TestIgnoresThrowWithinMaxDepth()
+    {
+        string Source = CreateCallChain(privateMemberCount: 64, isReported: false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The private member at depth 64 is treated as not throwing.
+    [Test]
+    public async Task TestReportsThrowBeyondMaxDepth()
+    {
+        string Source = CreateCallChain(privateMemberCount: 65, isReported: true);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Read' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // A public method calls the first of a chain of private methods, each calling the next one, and the last one throws.
+    private static string CreateCallChain(int privateMemberCount, bool isReported)
+    {
+        string Cref = isReported ? "{|#0:cref=\"IOException\"|}" : "cref=\"IOException\"";
+        string CallList = string.Join(Environment.NewLine, Enumerable.Range(0, privateMemberCount - 1).Select(p => string.Create(CultureInfo.InvariantCulture, $"    private static void Read{p}() => Read{p + 1}();")));
+        int LastIndex = privateMemberCount - 1;
+
+        return string.Create(CultureInfo.InvariantCulture, $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <exception {{Cref}}>The file cannot be read.</exception>
+                public static void Read() => Read0();
+            {{CallList}}
+                private static void Read{{LastIndex}}() => throw new IOException();
+            }
+            """);
     }
 }
