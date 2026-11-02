@@ -1021,6 +1021,31 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Sample.DataModelExtensions], isCSharpV: false).ConfigureAwait(false);
     }
 
+    [TestCase("System.ArgumentException", "ArgumentException")]
+    [TestCase("System.InvalidOperationException", "InvalidOperationException")]
+    public async Task TestReportsExceptionThatNoThrowMethodWithoutPreconditionCannotThrow(string exception, string exceptionName)
+    {
+        string Source = $$"""
+            using CSharpV.Models;
+
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <summary>Checks names.</summary>
+                /// <returns><see langword="true"/> if the names are valid.</returns>
+                /// <exception {|#0:cref="{{exception}}"|}>The names are invalid.</exception>
+                public static bool Check() => IdentifierHelper.AreValidIdentifiers(["Sample", "Names"]);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Sample.DataModelExtensions],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Method 'Check' documents '{exceptionName}', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [TestCase("segment.Equals(segment)")]
     [TestCase("segment.GetHashCode()")]
     public async Task TestIgnoresMethodWithInheritedContract(string expression)
