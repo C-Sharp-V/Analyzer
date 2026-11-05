@@ -62,27 +62,18 @@ public sealed class NoThrowViolationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        // A tag whose accessor attribute selects no accessor covers no code member.
-        List<ImmutableArray<CodeMember>> NoThrowCoverageList = GetCoverage(Documented, TagList, ContractTag.NoThrowName);
-        List<ImmutableArray<CodeMember>> ExceptionCoverageList = GetCoverage(Documented, TagList, ExceptionTag.TagName);
         SemanticModelProvider Models = new(context.SemanticModel);
 
+        // A tag whose accessor attribute selects no accessor covers no code member.
         foreach (CodeMember Member in Documented.Members)
         {
-            if (!NoThrowCoverageList.Any(coverage => coverage.Contains(Member)) ||
-                ExceptionCoverageList.Any(coverage => coverage.Contains(Member)) ||
-                GetCode(context, Member) is not DocumentedCode Code)
-            {
+            if (!Documented.IsDeclaredNoThrow(TagList, Member) || GetCode(context, Member) is not DocumentedCode Code)
                 continue;
-            }
 
             foreach (EscapingThrow Throw in EscapingThrow.GetFirstOfEachType(Models, Code, exceptionType, type => IsIgnored(type, ignoredTypeList), context.CancellationToken))
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.NoThrowViolation, Throw.Operation.Syntax.GetLocation(), Code.Kind, Code.Name, Throw.Type.Name));
         }
     }
-
-    private static List<ImmutableArray<CodeMember>> GetCoverage(DocumentedMember documented, List<DocumentationTag> tagList, string localName)
-        => [.. tagList.Where(tag => tag.LocalName == localName).Select(tag => documented.GetCoveredMembers(tag, out _))];
 
     private static DocumentedCode? GetCode(SyntaxNodeAnalysisContext context, CodeMember member)
         => member.IsAccessor

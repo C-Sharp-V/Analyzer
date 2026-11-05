@@ -808,6 +808,161 @@ internal sealed class UndocumentedExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
     }
 
+    [TestCase("public int Count => {|#0:throw new System.InvalidOperationException()|};", "Getter of property 'Count'")]
+    [TestCase("public int Count { get { {|#0:throw new System.InvalidOperationException();|} } }", "Getter of property 'Count'")]
+    [TestCase("public int Count { set => {|#0:throw new System.InvalidOperationException()|}; }", "Setter of property 'Count'")]
+    [TestCase("public int Count { get => 0; init => {|#0:throw new System.InvalidOperationException()|}; }", "Init accessor of property 'Count'")]
+    [TestCase("public int this[string key] => {|#0:throw new System.InvalidOperationException()|};", "Getter of indexer 'this[string]'")]
+    [TestCase("public int this[int row, int column] { set => {|#0:throw new System.InvalidOperationException()|}; }", "Setter of indexer 'this[int, int]'")]
+    public async Task TestReportsUndocumentedThrowInAccessor(string member, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <summary>Gets a value.</summary>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{name} may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [TestCase("")]
+    [TestCase(" accessor=\"get\"")]
+    public async Task TestIgnoresThrowDocumentedForAccessor(string accessor)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception cref="System.InvalidOperationException"{{accessor}}>The checker is closed.</exception>
+                public int Count => throw new System.ObjectDisposedException("Checker");
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowOfAccessorNotCoveredByTag()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public class Document
+            {
+                private const string Path = "document.txt";
+
+                /// <summary>Gets or sets the content of the file.</summary>
+                /// <exception cref="IOException" accessor="get">The file cannot be read.</exception>
+                public string Content
+                {
+                    get => File.Exists(Path) ? File.ReadAllText(Path) : throw new IOException("The file does not exist.");
+                    set => {|#0:throw new IOException("The file is read-only.")|};
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Setter of property 'Content' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // The throws of an accessor declared not to throw are reported by CSV1005, those of the other accessor by this diagnostic.
+    [Test]
+    public async Task TestIgnoresAccessorDeclaredNotToThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow accessor="set"/>
+                public int Count
+                {
+                    get => {|#0:throw new System.InvalidOperationException()|};
+                    set => throw new System.NotSupportedException();
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Getter of property 'Count' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // An accessor covered by both tags is reported by CSV2010, and checked as usual.
+    [Test]
+    public async Task TestReportsAccessorWithNoThrowAndExceptionTags()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <exception cref="System.InvalidOperationException">The checker is closed.</exception>
+                /// <nothrow/>
+                public int Count => {|#0:throw new System.NotSupportedException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Getter of property 'Count' may throw 'NotSupportedException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // A tag whose accessor attribute is reported by CSV2011 covers no accessor, and a tag for Exception documents no exception.
+    [TestCase("<exception cref=\"System.InvalidOperationException\" accessor=\"Get\">The checker is closed.</exception>")]
+    [TestCase("<exception cref=\"System.InvalidOperationException\" accessor=\"set\">The checker is closed.</exception>")]
+    [TestCase("<exception cref=\"System.Exception\">The checker is closed.</exception>")]
+    public async Task TestReportsThrowNotDocumentedByTag(string tag)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                /// {{tag}}
+                public int Count => {|#0:throw new System.InvalidOperationException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Getter of property 'Count' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
+    }
+
+    [TestCase("/// <summary>Sets the count.</summary>", "public int Count { set => throw new System.ArgumentOutOfRangeException(nameof(value)); }")]
+    [TestCase("/// <summary>Gets the count.</summary>", "public int Count { get; set; }")]
+    [TestCase("", "public int Count => throw new System.InvalidOperationException();")]
+    public async Task TestIgnoresAccessor(string documentation, string member)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                {{documentation}}
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
     // Without a core library that defines Exception, nothing can be thrown and the analyzer does nothing.
     [Test]
     public async Task TestIgnoresCompilationWithoutException()

@@ -9,10 +9,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <summary>
 /// Represents an <c>&lt;exception&gt;</c> tag whose <c>cref</c> attribute resolves to a type.
 /// </summary>
+/// <param name="Tag">The tag.</param>
 /// <param name="Attribute">The <c>cref</c> attribute.</param>
 /// <param name="Type">The type the attribute resolves to.</param>
 [DebuggerDisplay("{Type.Name,nq}")]
-internal sealed record ExceptionTag(XmlCrefAttributeSyntax Attribute, INamedTypeSymbol Type)
+internal sealed record ExceptionTag(DocumentationTag Tag, XmlCrefAttributeSyntax Attribute, INamedTypeSymbol Type)
 {
     /// <summary>
     /// The name of the <c>&lt;exception&gt;</c> tag.
@@ -39,7 +40,7 @@ internal sealed record ExceptionTag(XmlCrefAttributeSyntax Attribute, INamedType
                 Tag.FindAttribute(CrefAttributeName) is XmlCrefAttributeSyntax Attribute &&
                 model.GetSymbolInfo(Attribute.Cref, cancellationToken).Symbol is INamedTypeSymbol Type)
             {
-                yield return new ExceptionTag(Attribute, Type);
+                yield return new ExceptionTag(Tag, Attribute, Type);
             }
         }
     }

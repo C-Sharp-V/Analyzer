@@ -20,7 +20,7 @@ internal sealed partial class ThrowSearch
         IInvocationOperation Invocation => [Invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? null : Invocation.TargetMethod],
         IObjectCreationOperation Creation => OfMethods(Creation.Constructor),
         IFunctionPointerInvocationOperation or ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
-        IPropertyReferenceOperation Property => OfMethods(Property.Property.GetMethod, Property.Property.SetMethod),
+        IPropertyReferenceOperation Property => GetAccessors(Property, Property.Property),
         IEventAssignmentOperation { EventReference: IEventReferenceOperation Reference } Assignment => OfMethods(Assignment.Adds ? Reference.Event.AddMethod : Reference.Event.RemoveMethod),
         IBinaryOperation Binary => OfMethods(Binary.OperatorMethod),
         IUnaryOperation Unary => OfMethods(Unary.OperatorMethod),
@@ -124,9 +124,39 @@ internal sealed partial class ThrowSearch
 
         return operation.IndexerSymbol switch
         {
-            IPropertySymbol Indexer => OfMethods(Length, Indexer.GetMethod, Indexer.SetMethod),
+            IPropertySymbol Indexer => OfMethods([Length, .. GetAccessors(operation, Indexer)]),
             IMethodSymbol Method => OfMethods(Length, Method),
             _ => OfMethods(Length),
+        };
+    }
+
+    // A property that returns a reference has no setter: assigning it calls the getter.
+    private static IEnumerable<IMethodSymbol?> GetAccessors(IOperation reference, IPropertySymbol property)
+        => IsReadAndWritten(reference) ? OfMethods(property.GetMethod, property.SetMethod)
+           : IsWritten(reference) ? OfMethods(property.SetMethod ?? property.GetMethod)
+           : OfMethods(property.GetMethod);
+
+    private static bool IsReadAndWritten(IOperation reference) => reference.Parent switch
+    {
+        IIncrementOrDecrementOperation => true,
+        ICompoundAssignmentOperation Compound => Compound.Target == reference,
+        ICoalesceAssignmentOperation Coalesce => Coalesce.Target == reference,
+        _ => false,
+    };
+
+    private static bool IsWritten(IOperation reference)
+    {
+        // An element of the tuple on the left side of a deconstruction is assigned.
+        IOperation Target = reference;
+
+        while (Target.Parent is ITupleOperation Tuple)
+            Target = Tuple;
+
+        return Target.Parent switch
+        {
+            ISimpleAssignmentOperation Assignment => Assignment.Target == Target,
+            IDeconstructionAssignmentOperation Deconstruction => Deconstruction.Target == Target,
+            _ => false,
         };
     }
 }

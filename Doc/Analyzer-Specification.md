@@ -263,7 +263,9 @@ The table in the [Architecture](#architecture) section states which compilers ea
 
 These diagnostics are reported for regular C# code without considering C#V extensions, and are suitable for any C# program. Some of them run only with the C#V compiler, as stated in the table of the [Architecture](#architecture) section, but they don't make use of C#V extensions.
 
-In [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), a method is a code member, as defined in the [New Tags](#new-tags) section: a method, an instance constructor, or an accessor of a property or an indexer. In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`. The accessors of properties and indexers are not examined by these two diagnostics yet: they will be in a future version, as described in [Exceptions Of Accessors](#exceptions-of-accessors).
+In [CSV1001](#csv1001-method-may-throw-undocumented-exception), [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) and [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), a method is a code member, as defined in the [New Tags](#new-tags) section: a method, an instance constructor, or an accessor of a property or an indexer. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`.
+
+The accessors of a property or an indexer share the documentation comment of the property, and each accessor is examined on its own, with the `<exception>` and `<nothrow>` tags that cover it, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section: a tag without an `accessor` attribute covers every accessor, `accessor="get"` covers the `get` accessor, and `accessor="set"` covers the `set` or `init` accessor. A tag whose `accessor` attribute is reported by [CSV2011](#csv2011-invalid-accessor) covers no accessor. The code of an accessor is its body or expression body: an auto-implemented accessor has no code, and the initializer of a property runs in the constructors, not in an accessor.
 
 The code of a constructor includes the code that runs as part of it:
 + The constructor initializer, `: base(…)` or `: this(…)`.
@@ -289,10 +291,10 @@ A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` 
 
 ### CSV1001: `Method may throw undocumented exception`
 
-This diagnostic only applies to methods that contain at least one documentation tag already. The `///` comment is not sufficient: the documentation must include one of the tags described in the [Annex D Documentation comments][csharp-definition-annex-d] page.
+This diagnostic only applies to methods that contain at least one documentation tag already. The `///` comment is not sufficient: the documentation must include one of the tags described in the [Annex D Documentation comments][csharp-definition-annex-d] page. The documentation of an accessor is the documentation comment of its property or indexer.
 
 It looks for `throw` statements and `throw` expressions in a method. For such a given exception it checks:
-+ Whether the exception, or one of its base types, is documented in an `<exception>` tag.
++ Whether the exception, or one of its base types, is documented in an `<exception>` tag that covers the method. On a method or a constructor, every `<exception>` tag covers it. On a property or an indexer, the tags that cover an accessor are chosen by their `accessor` attribute, as stated in the introduction of this section.
 + If not documented it checks whether the exception can escape the method.
 
 The type of the exception is the static type of the thrown expression. If that type is a type parameter, its effective base class is used. A `throw;` statement rethrows the exception of the enclosing `catch` clause, and its type is the type declared by that clause, or `Exception` if the clause declares none.
@@ -305,9 +307,9 @@ An exception can escape the method unless a `catch` clause stops it, according t
 
 The `<inheritdoc>` tag is not resolved: an exception documented only in the inherited documentation is reported as undocumented.
 
-This diagnostic is not reported for a method that has a `<nothrow>` tag and no `<exception>` tag: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw) reports its `throw` statements and expressions instead.
+This diagnostic is not reported for a method that is covered by a `<nothrow>` tag and by no `<exception>` tag: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw) reports its `throw` statements and expressions instead.
 
-The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type. It is reported on the first reachable `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, or the constructor, and the type of the exception.
+The diagnostic is reported for all undocumented exceptions that can escape, but only once per exception type and per method. It is reported on the first reachable `throw` statement or expression of that type in the method, in source order, on the whole statement or expression. Its message names the method, the constructor or the accessor, and the type of the exception.
 
 ```cs
 /// <summary>Reads the content of a file.</summary>
@@ -317,6 +319,18 @@ public static string Read(string path)
         throw new IOException("The file does not exist."); // CSV1001: Method 'Read' may throw 'IOException', which is not documented
 
     return File.ReadAllText(path);
+}
+```
+
+Each accessor of a property or an indexer is checked on its own. In the example below, the `<exception>` tag covers only the `get` accessor, so the exception of the `set` accessor is not documented.
+
+```cs
+/// <summary>Gets or sets the content of the file.</summary>
+/// <exception cref="System.IO.IOException" accessor="get">The file cannot be read.</exception>
+public string Content
+{
+    get => File.Exists(Path) ? File.ReadAllText(Path) : throw new IOException("The file does not exist.");
+    set => throw new IOException("The file is read-only."); // CSV1001: Setter of property 'Content' may throw 'IOException', which is not documented
 }
 ```
 
@@ -341,7 +355,7 @@ An exception of type `E` thrown at some point of a method can escape the method 
 
 This diagnostic is reported on the `cref` attribute of each `<exception>` tag that fails the check.
 
-It is not reported for a method without a body, such as an abstract method, a method of an interface without a default implementation, or an `extern` method: the exceptions it documents are thrown by implementations that the analyzer does not see. For a partial method, the code is the code of its implementation.
+It is not reported for a method without a body, such as an abstract method or accessor, a method or an accessor of an interface without a default implementation, or an `extern` method or accessor: the exceptions it documents are thrown by implementations that the analyzer does not see. For a partial method or a partial property, the code is the code of its implementation. An auto-implemented accessor is not in this case: it has no code, and cannot throw any exception.
 
 ```cs
 /// <summary>Computes the sum of two values.</summary>
@@ -349,10 +363,28 @@ It is not reported for a method without a body, such as an abstract method, a me
 public static int Sum(int a, int b) => a + b;
 ```
 
+On a property or an indexer, an `<exception>` tag is checked against each accessor it covers, as stated in the introduction of this section, and must hold for each of them: a tag without an `accessor` attribute documents an exception of every accessor. Accessors without a body, as described above, are not checked. The diagnostic is reported once per tag, and its message names the first accessor for which the check fails, the `get` accessor before the `set` or `init` accessor. A tag that covers no accessor is not checked.
+
+```cs
+/// <summary>Gets or sets the content of the file.</summary>
+/// <exception cref="System.IO.IOException">The file cannot be written.</exception> // CSV1002: Getter of property 'Content' documents 'IOException', which it cannot throw
+public string Content
+{
+    get => Text;
+    set => File.WriteAllText(Path, value);
+}
+```
+
+To fix the diagnostic, restrict the tag to the accessor that can throw the exception, with `accessor="set"`.
+
 In this rule, a *call* is any code that runs a member, explicitly or implicitly:
 + Method invocations, including extension methods, local functions and lambdas.
 + Object creation (constructors), and constructor initializers, `: base(…)` or `: this(…)`, including the call to the base type constructor of a primary constructor.
-+ Property and indexer accesses (getters and setters).
++ Property and indexer accesses, including with an implicit index or range such as `list[^1]`. An access calls the accessors it uses:
+  * The `set` or `init` accessor when it is assigned: the left side of a simple assignment `=`, including in an object initializer or a `with` expression, or an element of the left side of a deconstruction.
+  * Both accessors with a compound assignment, such as `+=` or `??=`, and with the increment and decrement operators.
+  * The `get` accessor in all other cases.
+  * A property or an indexer that returns a reference has no setter: all its accesses call its `get` accessor.
 + Event `add`, `remove` and invocation.
 + User-defined operators and conversions.
 + Implicit calls:
@@ -402,6 +434,10 @@ The `<inheritdoc>` tag is not resolved. Only explicit `<exception>` tags are che
 An `<exception cref="System.Exception">` tag is ignored: this rule does not check it, consistently with [CSV1001](#csv1001-method-may-throw-undocumented-exception) where it does not document any exception.
 
 The contract of a member is looked up with the name and version of the referenced assembly that contains it, and the documentation comment ID of the member. If the catalog doesn't have contracts for that exact version of the assembly, the analyzer uses the closest lower version it has or, if there is none, the closest higher version.
+
+The contract of an accessor is found in the contract of its property or indexer, looked up with the documentation comment ID of the property (`P:`), in the same way:
++ If the property contract has an `InheritDoc` member, the analyzer follows it to the inherited property contract, for both accessors. When it names no member, the inherited property is the property that the property overrides or, otherwise, the interface property that it implements. When it names a member that is not a property, the contract is not found.
++ Otherwise, the contract of a `get` accessor is the `GetterContract` member, and the contract of a `set` or `init` accessor is the `SetterContract` member. If that member is `null`, the contract of the accessor is not found. Otherwise, it is used as the contract of a method above: if its `NoThrow` member is `true`, the accessor can only throw the exceptions of its preconditions.
 
 Calls to a non-private member not found in the contract catalog prevent reporting this diagnostic. This is intended, to avoid false positives. The analysis can be refined in a future version.
 
@@ -739,10 +775,6 @@ The diagnostic applies to the documentation comment of any member or type, inclu
 A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text.
 
 ## Features That Will Be Added In The Future
-
-### Exceptions Of Accessors
-
-[CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) will be extended to the accessors of properties and indexers. Each accessor will be checked against the `<exception>` tags that apply to it, according to their `accessor` attribute, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. Until then, these diagnostics do not examine properties and indexers, and the `accessor` attribute of an `<exception>` tag is used only by [CSV1000](#csv1000-tag-exception-is-obsolete), [CSV2010](#csv2010-nothrow-with-exception-tags) and [CSV2011](#csv2011-invalid-accessor).
 
 ### Code Contract Diagnostics
 

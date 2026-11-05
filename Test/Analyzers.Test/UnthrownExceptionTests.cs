@@ -1155,6 +1155,279 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
     }
 
+    [TestCase("_ = holder.Value")]
+    [TestCase("_ = holder.ReadOnly")]
+    [TestCase("_ = holder[0]")]
+    [TestCase("holder[0] = 1")]
+    [TestCase("(holder[0], holder[1]) = (1, 2)")]
+    [TestCase("_ = inheriting.Value")]
+    [TestCase("_ = implementer.Value")]
+    [TestCase("implementer.Value = 1")]
+    [TestCase("_ = derived.Value")]
+    [TestCase("derived.Value = 1")]
+    public async Task TestReportsExceptionThatFakePropertyContractExcludes(string access)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a property.</summary>
+                /// <param name="holder">A holder.</param>
+                /// <param name="inheriting">A holder that inherits contracts.</param>
+                /// <param name="implementer">A holder that implements an interface.</param>
+                /// <param name="derived">A holder that overrides a property.</param>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The access failed.</exception>
+                public static void Use(Holder holder, HolderInheriting inheriting, HolderImplementer implementer, HolderDerived derived) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("holder.Value = 1")]
+    [TestCase("holder.Value++")]
+    [TestCase("holder.Value += 1")]
+    [TestCase("holder.ReadOnly = 1")]
+    [TestCase("_ = inheriting.Run")]
+    [TestCase("_ = cycle.First")]
+    [TestCase("_ = implementer.Other")]
+    [TestCase("_ = implementer.Count")]
+    public async Task TestIgnoresAccessThatFakePropertyContractDoesNotExclude(string access)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a property.</summary>
+                /// <param name="holder">A holder.</param>
+                /// <param name="inheriting">A holder that inherits contracts.</param>
+                /// <param name="cycle">A holder whose contracts inherit from each other.</param>
+                /// <param name="implementer">A holder that implements an interface.</param>
+                /// <exception cref="System.InvalidOperationException">The access failed.</exception>
+                public static void Use(Holder holder, HolderInheriting inheriting, HolderCycle cycle, HolderImplementer implementer) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("_ = Name")]
+    [TestCase("text += Name")]
+    public async Task TestReportsPrivatePropertyReadFromSetterThatThrows(string access)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a property.</summary>
+                /// <param name="text">A text.</param>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static void Use(string text) => {{access}};
+
+                private static string Name
+                {
+                    get => string.Empty;
+                    set => throw new System.IO.IOException("The file is invalid.");
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("Name = text")]
+    [TestCase("Name += text")]
+    [TestCase("Name ??= text")]
+    [TestCase("(Name, text) = (text, text)")]
+    [TestCase("(text, (Name, text)) = (text, (text, text))")]
+    public async Task TestIgnoresPrivatePropertyWrittenToSetterThatThrows(string access)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a property.</summary>
+                /// <param name="text">A text.</param>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Use(string text) => {{access}};
+
+                private static string? Name
+                {
+                    get => null;
+                    set => throw new System.IO.IOException("The file is invalid.");
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsAssignmentOfPropertyReturningReference()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Accesses
+            {
+                private static int Field;
+
+                /// <summary>Assigns the field.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static void Use() => Reference = 1;
+
+                private static ref int Reference => ref Field;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // A tag without an accessor attribute must hold for each accessor, and the first one that cannot throw is named.
+    [TestCase("", "get => Text; set => Write(value);", "Getter of property 'Content'")]
+    [TestCase("", "get => Read(); set => Text = value;", "Setter of property 'Content'")]
+    [TestCase("", "get; set;", "Getter of property 'Content'")]
+    [TestCase(" accessor=\"set\"", "get => Read(); set => Text = value;", "Setter of property 'Content'")]
+    [TestCase(" accessor=\"get\"", "get => Text; init => Write(value);", "Getter of property 'Content'")]
+    public async Task TestReportsAccessorThatCannotThrow(string accessor, string accessors, string name)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public class Document
+            {
+                private string Text = string.Empty;
+
+                /// <summary>Gets or sets the content.</summary>
+                /// <exception {|#0:cref="IOException"|}{{accessor}}>The file cannot be accessed.</exception>
+                public string Content { {{accessors}} }
+
+                private static string Read() => throw new IOException();
+
+                private static void Write(string text) => throw new IOException(text);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{name} documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("", "get => Read(); set => Write(value);")]
+    [TestCase(" accessor=\"set\"", "get => Text; set => Write(value);")]
+    [TestCase(" accessor=\"set\"", "get => Text; init => Write(value);")]
+    [TestCase(" accessor=\"get\"", "get => Read(); set => Text = value;")]
+    [TestCase(" accessor=\"Get\"", "get => Text; set => Text = value;")]
+    [TestCase(" accessor=\"set\"", "get => Text;")]
+    public async Task TestIgnoresAccessorThatCanThrow(string accessor, string accessors)
+    {
+        string Source = $$"""
+            using System.IO;
+
+            namespace Sample;
+
+            public class Document
+            {
+                private string Text = string.Empty;
+
+                /// <summary>Gets or sets the content.</summary>
+                /// <exception cref="IOException"{{accessor}}>The file cannot be accessed.</exception>
+                public string Content { {{accessors}} }
+
+                private static string Read() => throw new IOException();
+
+                private static void Write(string text) => throw new IOException(text);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsIndexerThatCannotThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Table
+            {
+                /// <summary>Gets a value.</summary>
+                /// <param name="index">The index of the value.</param>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The table cannot be read.</exception>
+                public int this[int index] => index;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Getter of indexer 'this[int]' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // The exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
+    [TestCase("public abstract class Source", "public abstract int Count { get; }")]
+    [TestCase("public interface ISource", "int Count { get; set; }")]
+    [TestCase("public class Source", "public static extern int Count { get; }")]
+    public async Task TestIgnoresAccessorWithoutBody(string type, string member)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            {{type}}
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception cref="System.IO.IOException">The source cannot be read.</exception>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // Exception documents no exception, and NullReferenceException can be thrown by almost anything.
+    [TestCase("System.Exception")]
+    [TestCase("System.NullReferenceException")]
+    public async Task TestIgnoresPropertyTagThatIsNotChecked(string exception)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Source
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception cref="{{exception}}">The source cannot be read.</exception>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
     // The private members at depth 0 to 63 are examined, the throw at the end of the chain is found.
     [Test]
     public async Task TestIgnoresThrowWithinMaxDepth()

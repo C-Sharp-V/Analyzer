@@ -10,14 +10,16 @@ using CSharpV.Models;
 using Microsoft.CodeAnalysis;
 
 /// <summary>
-/// Finds, in the contract catalog, the exceptions that a method of a referenced assembly can throw.
+/// Finds, in the contract catalog, the exceptions that a method or an accessor of a referenced assembly can throw.
 /// </summary>
 internal static class ContractLookup
 {
     private const string MethodIdPrefix = "M:";
+    private const string PropertyIdPrefix = "P:";
 
     /// <summary>
     /// Gets the exceptions that a method can throw, when the contract catalog lists them all.
+    /// The contract of an accessor is the contract of that accessor in the contract of its property or indexer.
     /// </summary>
     /// <param name="compilation">The compilation that references the method.</param>
     /// <param name="method">The method.</param>
@@ -25,48 +27,100 @@ internal static class ContractLookup
     /// <returns><see langword="true"/> if the catalog has a contract for the method that lists all the exceptions it can throw; otherwise, <see langword="false"/>.</returns>
     public static bool TryGetExceptions(Compilation compilation, IMethodSymbol method, out ImmutableArray<FullTypeName> exceptionList)
     {
+        IMethodSymbol Method = method.OriginalDefinition;
+
+        // A method associated with a property is one of its accessors.
+        return Method.AssociatedSymbol is IPropertySymbol Property
+            ? TryGetAccessorExceptions(compilation, Property, isGetter: Method.MethodKind == MethodKind.PropertyGet, out exceptionList)
+            : TryGetMethodExceptions(compilation, Method, out exceptionList);
+    }
+
+    private static bool TryGetMethodExceptions(Compilation compilation, IMethodSymbol method, out ImmutableArray<FullTypeName> exceptionList)
+    {
         exceptionList = [];
         HashSet<string> VisitedSet = [];
-        IMethodSymbol? Current = method.OriginalDefinition;
+        IMethodSymbol? Current = method;
 
-        while (Current is not null && TryGetContract(Current, VisitedSet, out MethodContract Entry))
+        while (Current is not null && TryGetMethodContract(Current, VisitedSet, out MethodContract Entry))
         {
             if (Entry.InheritDoc is null)
-            {
-                // Only a contract that states the method throws nothing else lists all the exceptions it can throw.
-                if (!Entry.Contract.NoThrow)
-                    return false;
-
-                exceptionList = [.. Entry.Contract.Preconditions.Select(precondition => precondition.Exception), .. Entry.Contract.Exceptions];
-                return true;
-            }
+                return TryGetExceptionList(Entry.Contract, out exceptionList);
 
             Current = Entry.InheritDoc == FullMemberName.Empty
                 ? GetInheritedMethod(Current)
-                : FindMethod(compilation, Entry.InheritDoc);
+                : FindMember<IMethodSymbol>(compilation, MethodIdPrefix, Entry.InheritDoc);
         }
 
         return false;
     }
 
-    private static bool TryGetContract(IMethodSymbol method, HashSet<string> visitedSet, out MethodContract contract)
+    private static bool TryGetAccessorExceptions(Compilation compilation, IPropertySymbol property, bool isGetter, out ImmutableArray<FullTypeName> exceptionList)
     {
-        contract = MethodContract.Empty;
-        string? DocumentationCommentId = method.GetDocumentationCommentId();
+        exceptionList = [];
+        HashSet<string> VisitedSet = [];
+        IPropertySymbol? Current = property;
 
-        // ! Roslyn gives every method symbol a documentation comment ID, even a method that has no documentation comment.
-        string Id = DocumentationCommentId!;
+        while (Current is not null && TryGetPropertyContract(Current, VisitedSet, out PropertyContract Entry))
+        {
+            if (Entry.InheritDoc is null)
+            {
+                // A property contract without a contract for the accessor says nothing about it.
+                MemberContract? Contract = isGetter ? Entry.GetterContract : Entry.SetterContract;
+                return Contract is not null && TryGetExceptionList(Contract, out exceptionList);
+            }
 
-        Debug.Assert(DocumentationCommentId is not null, "A method symbol always has a documentation comment ID.");
-        Debug.Assert(Id.StartsWith(MethodIdPrefix, StringComparison.Ordinal), "The documentation comment ID of a method always starts with the method ID prefix.");
+            Current = Entry.InheritDoc == FullMemberName.Empty
+                ? GetInheritedProperty(Current)
+                : FindMember<IPropertySymbol>(compilation, PropertyIdPrefix, Entry.InheritDoc);
+        }
 
-        if (!visitedSet.Add(Id))
+        return false;
+    }
+
+    private static bool TryGetExceptionList(MemberContract contract, out ImmutableArray<FullTypeName> exceptionList)
+    {
+        exceptionList = [];
+
+        // Only a contract that states the member throws nothing else lists all the exceptions it can throw.
+        if (!contract.NoThrow)
             return false;
 
-        AssemblyIdentity Assembly = method.ContainingAssembly.Identity;
+        exceptionList = [.. contract.Preconditions.Select(precondition => precondition.Exception), .. contract.Exceptions];
+        return true;
+    }
 
-        return TrySelectVersion(Assembly, out Version? CatalogVersion) &&
-               ContractCatalog.TryGetMethodContract(Assembly.Name, CatalogVersion, Id[MethodIdPrefix.Length..], out contract);
+    private static bool TryGetMethodContract(IMethodSymbol method, HashSet<string> visitedSet, out MethodContract contract)
+    {
+        contract = MethodContract.Empty;
+
+        return TryGetCatalogKey(method, MethodIdPrefix, visitedSet, out string AssemblyName, out Version CatalogVersion, out string Signature) &&
+               ContractCatalog.TryGetMethodContract(AssemblyName, CatalogVersion, Signature, out contract);
+    }
+
+    private static bool TryGetPropertyContract(IPropertySymbol property, HashSet<string> visitedSet, out PropertyContract contract)
+    {
+        contract = PropertyContract.Empty;
+
+        return TryGetCatalogKey(property, PropertyIdPrefix, visitedSet, out string AssemblyName, out Version CatalogVersion, out string Signature) &&
+               ContractCatalog.TryGetPropertyContract(AssemblyName, CatalogVersion, Signature, out contract);
+    }
+
+    private static bool TryGetCatalogKey(ISymbol member, string idPrefix, HashSet<string> visitedSet, out string assemblyName, out Version catalogVersion, out string signature)
+    {
+        string? DocumentationCommentId = member.GetDocumentationCommentId();
+
+        // ! Roslyn gives every method and property symbol a documentation comment ID, even a member that has no documentation comment.
+        string Id = DocumentationCommentId!;
+
+        Debug.Assert(DocumentationCommentId is not null, "A method or property symbol always has a documentation comment ID.");
+        Debug.Assert(Id.StartsWith(idPrefix, StringComparison.Ordinal), "The documentation comment ID of a member always starts with the prefix of its kind.");
+
+        AssemblyIdentity Assembly = member.ContainingAssembly.Identity;
+        assemblyName = Assembly.Name;
+        signature = Id[idPrefix.Length..];
+        catalogVersion = Assembly.Version;
+
+        return visitedSet.Add(Id) && TrySelectVersion(Assembly, out catalogVersion);
     }
 
     private static bool TrySelectVersion(AssemblyIdentity assembly, out Version catalogVersion)
@@ -85,18 +139,23 @@ internal static class ContractLookup
     }
 
     private static IMethodSymbol? GetInheritedMethod(IMethodSymbol method)
-    {
-        if (method.OverriddenMethod is IMethodSymbol Overridden)
-            return Overridden.OriginalDefinition;
+        => method.OverriddenMethod?.OriginalDefinition ?? GetImplementedMember(method)?.OriginalDefinition;
 
-        foreach (INamedTypeSymbol Interface in method.ContainingType.AllInterfaces)
-            foreach (IMethodSymbol Member in Interface.GetMembers().OfType<IMethodSymbol>())
-                if (SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(Member)?.OriginalDefinition, method))
-                    return Member.OriginalDefinition;
+    private static IPropertySymbol? GetInheritedProperty(IPropertySymbol property)
+        => property.OverriddenProperty?.OriginalDefinition ?? GetImplementedMember(property)?.OriginalDefinition;
+
+    private static T? GetImplementedMember<T>(T member)
+        where T : class, ISymbol
+    {
+        foreach (INamedTypeSymbol Interface in member.ContainingType.AllInterfaces)
+            foreach (T InterfaceMember in Interface.GetMembers().OfType<T>())
+                if (SymbolEqualityComparer.Default.Equals(member.ContainingType.FindImplementationForInterfaceMember(InterfaceMember)?.OriginalDefinition, member))
+                    return InterfaceMember;
 
         return null;
     }
 
-    private static IMethodSymbol? FindMethod(Compilation compilation, FullMemberName name)
-        => DocumentationCommentId.GetFirstSymbolForDeclarationId($"{MethodIdPrefix}{name.Namespace}.{name.TypeName}.{name.Signature}", compilation) as IMethodSymbol;
+    private static T? FindMember<T>(Compilation compilation, string idPrefix, FullMemberName name)
+        where T : class, ISymbol
+        => DocumentationCommentId.GetFirstSymbolForDeclarationId($"{idPrefix}{name.Namespace}.{name.TypeName}.{name.Signature}", compilation) as T;
 }

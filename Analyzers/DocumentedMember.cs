@@ -1,5 +1,6 @@
 namespace CSharpV.Analyzers;
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
@@ -100,6 +101,25 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
 
         return Selected is null ? [] : [Selected];
     }
+
+    /// <summary>
+    /// Gets the code members that the tags with a name cover, according to their <c>accessor</c> attribute.
+    /// </summary>
+    /// <param name="tagList">The tags of the documentation comment.</param>
+    /// <param name="localName">The name of the tags to consider.</param>
+    /// <returns>The code members covered by at least one of the tags, possibly more than once.</returns>
+    public ImmutableArray<CodeMember> GetCoveredMembers(IEnumerable<DocumentationTag> tagList, string localName)
+        => [.. tagList.Where(tag => tag.LocalName == localName).SelectMany(tag => GetCoveredMembers(tag, out _))];
+
+    /// <summary>
+    /// Checks whether a code member is declared not to throw: covered by a <c>&lt;nothrow&gt;</c> tag and by no <c>&lt;exception&gt;</c> tag.
+    /// </summary>
+    /// <param name="tagList">The tags of the documentation comment.</param>
+    /// <param name="member">The code member.</param>
+    /// <returns><see langword="true"/> if the code member is declared not to throw; otherwise, <see langword="false"/>.</returns>
+    public bool IsDeclaredNoThrow(IEnumerable<DocumentationTag> tagList, CodeMember member)
+        => GetCoveredMembers(tagList, ContractTag.NoThrowName).Contains(member) &&
+           !GetCoveredMembers(tagList, ExceptionTag.TagName).Contains(member);
 
     private static DocumentedMember? CreateForMethod(BaseMethodDeclarationSyntax declaration, CodeMemberKind kind, string name, SemanticModel model, CancellationToken cancellationToken)
     {

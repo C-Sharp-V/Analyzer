@@ -1,13 +1,16 @@
 namespace CSharpV.Analyzers;
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports exceptions that a method documents but cannot throw (CSV1002).
+/// Reports exceptions that a method, a constructor or an accessor documents but cannot throw (CSV1002).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
@@ -38,31 +41,65 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
                 SyntaxKind.RecordStructDeclaration,
                 SyntaxKind.InterfaceDeclaration,
                 SyntaxKind.EnumDeclaration,
-                SyntaxKind.DelegateDeclaration);
+                SyntaxKind.DelegateDeclaration,
+                SyntaxKind.PropertyDeclaration,
+                SyntaxKind.IndexerDeclaration);
         });
     }
 
     private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, KnownTypes types)
     {
-        DocumentedCode? Code = null;
-        SemanticModelProvider? Models = null;
+        List<ExceptionTag> TagList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => IsChecked(tag, types))];
 
-        foreach (ExceptionTag Tag in ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken))
+        if (TagList.Count == 0)
+            return;
+
+        SemanticModelProvider Models = new(context.SemanticModel);
+
+        if (context.Node is BasePropertyDeclarationSyntax)
+            AnalyzeProperty(context, types, Models, TagList);
+        else
+            AnalyzeMethod(context, types, Models, TagList);
+    }
+
+    // Exception documents no exception, and NullReferenceException can be thrown by almost anything.
+    private static bool IsChecked(ExceptionTag tag, KnownTypes types)
+        => !SymbolEqualityComparer.Default.Equals(tag.Type, types.Exception) && !SymbolEqualityComparer.Default.Equals(tag.Type, types.NullReference);
+
+    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
+    {
+        if (DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedCode Code)
+            return;
+
+        foreach (ExceptionTag Tag in tagList)
+            if (!CanThrow(context, types, models, Code, Tag))
+                Report(context, Code, Tag);
+    }
+
+    private static void AnalyzeProperty(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
+    {
+        if (DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
+            return;
+
+        // A tag must hold for each accessor it covers, and the exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
+        foreach (ExceptionTag Tag in tagList)
         {
-            // Exception documents no exception, and NullReferenceException can be thrown by almost anything.
-            if (SymbolEqualityComparer.Default.Equals(Tag.Type, types.Exception) || SymbolEqualityComparer.Default.Equals(Tag.Type, types.NullReference))
-                continue;
+            foreach (CodeMember Member in Documented.GetCoveredMembers(Tag.Tag, out _).Where(member => !member.Symbol.IsAbstract && !member.Symbol.IsExtern))
+            {
+                DocumentedCode Code = DocumentedCode.CreateForAccessor(Member, context.CancellationToken);
 
-            Code ??= DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken);
-            Models ??= new SemanticModelProvider(context.SemanticModel);
-
-            if (Code is null)
-                return;
-
-            ThrowSearch Search = new(Models, types, Tag.Type, context.CancellationToken);
-
-            if (!Search.CanThrow(Code))
-                context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnthrownException, Tag.Attribute.GetLocation(), Code.Kind, Code.Name, Tag.Type.Name));
+                if (!CanThrow(context, types, models, Code, Tag))
+                {
+                    Report(context, Code, Tag);
+                    break;
+                }
+            }
         }
     }
+
+    private static bool CanThrow(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, DocumentedCode code, ExceptionTag tag)
+        => new ThrowSearch(models, types, tag.Type, context.CancellationToken).CanThrow(code);
+
+    private static void Report(SyntaxNodeAnalysisContext context, DocumentedCode code, ExceptionTag tag)
+        => context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnthrownException, tag.Attribute.GetLocation(), code.Kind, code.Name, tag.Type.Name));
 }

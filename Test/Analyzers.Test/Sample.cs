@@ -42,6 +42,7 @@ internal static class Sample
         // The test assembly of the contract catalog, whose contracts are in its Contracts/fake0123456789 directory.
         // Fake0123456789.MissingException, the exception of the precondition of Throwing.Run, is not declared on purpose.
         // ITwo.Reset is a static method that no type can implement, met first when looking for the interface member a method implements.
+        // The properties of the Holder types are declared with both accessors, whatever their contract.
         const string FakeSource = """
             [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
@@ -85,6 +86,55 @@ internal static class Sample
                 public void Second() { }
 
                 public void Other() { }
+            }
+
+            public sealed class Holder
+            {
+                public int Value { get; set; }
+
+                public int ReadOnly { get; set; }
+
+                public int this[int index] { get => index; set { } }
+            }
+
+            public sealed class HolderInheriting
+            {
+                public int Value { get; set; }
+
+                public int Run { get; set; }
+            }
+
+            public sealed class HolderCycle
+            {
+                public int First { get; set; }
+
+                public int Second { get; set; }
+            }
+
+            public interface IHolder
+            {
+                int Count { get; set; }
+
+                int Value { get; set; }
+            }
+
+            public sealed class HolderImplementer : IHolder
+            {
+                public int Count { get; set; }
+
+                public int Value { get; set; }
+
+                public int Other { get; set; }
+            }
+
+            public class HolderBase
+            {
+                public virtual int Value { get; set; }
+            }
+
+            public sealed class HolderDerived : HolderBase
+            {
+                public override int Value { get; set; }
             }
             """;
 
