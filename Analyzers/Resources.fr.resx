@@ -139,7 +139,7 @@
     <value>Balise de contrat non prise en charge sur ce membre</value>
   </data>
   <data name="CSV2000Message" xml:space="preserve">
-    <value>La balise '{0}' n'est pas prise en charge sur {1} '{2}' mais uniquement sur les méthodes</value>
+    <value>La balise '{0}' n'est pas prise en charge sur {1} '{2}' mais uniquement sur les méthodes, les constructeurs, les propriétés et les indexeurs</value>
   </data>
   <data name="CSV2001Title" xml:space="preserve">
     <value>Précondition mal formée</value>
@@ -193,13 +193,13 @@
     <value>Balise nothrow en double</value>
   </data>
   <data name="CSV2009Message" xml:space="preserve">
-    <value>La méthode '{0}' a plus d'une balise 'nothrow'</value>
+    <value>{0} '{1}' a plus d'une balise 'nothrow'</value>
   </data>
   <data name="CSV2010Title" xml:space="preserve">
     <value>Balise nothrow avec des balises exception</value>
   </data>
   <data name="CSV2010Message" xml:space="preserve">
-    <value>La balise 'nothrow' n'est pas valide dans la méthode '{0}', qui documente des exceptions</value>
+    <value>La balise 'nothrow' n'est pas valide dans {0} '{1}', qui documente des exceptions</value>
   </data>
   <data name="CSV1003Title" xml:space="preserve">
     <value>La variable locale 'result' n'est pas la valeur retournée</value>
@@ -217,7 +217,7 @@
     <value>Une méthode déclarée ne pas lever d'exception peut en lever une</value>
   </data>
   <data name="CSV1005Message" xml:space="preserve">
-    <value>La méthode '{0}' est déclarée ne pas lever d'exception, mais peut lever l'exception '{1}'</value>
+    <value>{0} '{1}' a une balise 'nothrow', mais peut lever l'exception '{2}'</value>
   </data>
   <data name="CodeKindMethod" xml:space="preserve">
     <value>La méthode</value>
@@ -319,6 +319,72 @@
     <value>ne dérive pas de 'ArgumentException'</value>
   </data>
   <data name="ExceptionTypeLessAccessible" xml:space="preserve">
-    <value>est moins accessible que la méthode '{0}'</value>
+    <value>est moins accessible que {0} '{1}'</value>
+  </data>
+  <data name="CSV2011Title" xml:space="preserve">
+    <value>Accesseur non valide</value>
+  </data>
+  <data name="CSV2011Message" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="AccessorNotOnProperty" xml:space="preserve">
+    <value>L'attribut 'accessor' n'est pas valide sur {0} '{1}' mais uniquement sur les propriétés et les indexeurs</value>
+  </data>
+  <data name="AccessorInvalidValue" xml:space="preserve">
+    <value>L'attribut 'accessor' a la valeur '{0}', qui n'est ni 'get' ni 'set'</value>
+  </data>
+  <data name="AccessorMissingGetter" xml:space="preserve">
+    <value>{0} '{1}' n'a pas d'accesseur 'get'</value>
+  </data>
+  <data name="AccessorMissingSetter" xml:space="preserve">
+    <value>{0} '{1}' n'a pas d'accesseur 'set' ou 'init'</value>
+  </data>
+  <data name="CodeKindProperty" xml:space="preserve">
+    <value>La propriété</value>
+  </data>
+  <data name="CodeKindIndexer" xml:space="preserve">
+    <value>L'indexeur</value>
+  </data>
+  <data name="CodeKindGetterOfProperty" xml:space="preserve">
+    <value>L'accesseur get de la propriété</value>
+  </data>
+  <data name="CodeKindSetterOfProperty" xml:space="preserve">
+    <value>L'accesseur set de la propriété</value>
+  </data>
+  <data name="CodeKindInitAccessorOfProperty" xml:space="preserve">
+    <value>L'accesseur init de la propriété</value>
+  </data>
+  <data name="CodeKindGetterOfIndexer" xml:space="preserve">
+    <value>L'accesseur get de l'indexeur</value>
+  </data>
+  <data name="CodeKindSetterOfIndexer" xml:space="preserve">
+    <value>L'accesseur set de l'indexeur</value>
+  </data>
+  <data name="CodeKindInitAccessorOfIndexer" xml:space="preserve">
+    <value>L'accesseur init de l'indexeur</value>
+  </data>
+  <data name="MemberKindMethod" xml:space="preserve">
+    <value>la méthode</value>
+  </data>
+  <data name="MemberKindStaticConstructor" xml:space="preserve">
+    <value>le constructeur statique</value>
+  </data>
+  <data name="MemberKindGetterOfProperty" xml:space="preserve">
+    <value>l'accesseur get de la propriété</value>
+  </data>
+  <data name="MemberKindSetterOfProperty" xml:space="preserve">
+    <value>l'accesseur set de la propriété</value>
+  </data>
+  <data name="MemberKindInitAccessorOfProperty" xml:space="preserve">
+    <value>l'accesseur init de la propriété</value>
+  </data>
+  <data name="MemberKindGetterOfIndexer" xml:space="preserve">
+    <value>l'accesseur get de l'indexeur</value>
+  </data>
+  <data name="MemberKindSetterOfIndexer" xml:space="preserve">
+    <value>l'accesseur set de l'indexeur</value>
+  </data>
+  <data name="MemberKindInitAccessorOfIndexer" xml:space="preserve">
+    <value>l'accesseur init de l'indexeur</value>
   </data>
 </root>

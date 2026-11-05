@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports contract tags on members other than methods (CSV2000).
+/// Reports contract tags on members other than methods, instance constructors, properties and indexers (CSV2000).
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
@@ -22,8 +22,10 @@ public sealed partial class ContractTagAnalyzer
         kind = MemberKind(nameof(Resources.MemberKindMember));
         name = model.GetDeclaredSymbol(member)?.Name ?? string.Empty;
 
-        if (member is ConstructorDeclarationSyntax Constructor)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindConstructor)), Constructor.Identifier.ValueText);
+        if (member is MethodDeclarationSyntax Method)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Method.Identifier.ValueText);
+        else if (member is ConstructorDeclarationSyntax Constructor)
+            (kind, name) = (MemberKind(Constructor.Modifiers.Any(SyntaxKind.StaticKeyword) ? nameof(Resources.MemberKindStaticConstructor) : nameof(Resources.MemberKindConstructor)), Constructor.Identifier.ValueText);
         else if (member is DestructorDeclarationSyntax Destructor)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindFinalizer)), Destructor.Identifier.ValueText);
         else if (member is OperatorDeclarationSyntax Operator)

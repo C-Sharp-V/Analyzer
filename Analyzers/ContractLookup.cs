@@ -29,21 +29,21 @@ internal static class ContractLookup
         HashSet<string> VisitedSet = [];
         IMethodSymbol? Current = method.OriginalDefinition;
 
-        while (Current is not null && TryGetContract(Current, VisitedSet, out MethodContract Contract))
+        while (Current is not null && TryGetContract(Current, VisitedSet, out MethodContract Entry))
         {
-            if (Contract.InheritDoc is null)
+            if (Entry.InheritDoc is null)
             {
                 // Only a contract that states the method throws nothing else lists all the exceptions it can throw.
-                if (!Contract.NoThrow)
+                if (!Entry.Contract.NoThrow)
                     return false;
 
-                exceptionList = [.. Contract.Preconditions.Select(precondition => precondition.Exception), .. Contract.Exceptions];
+                exceptionList = [.. Entry.Contract.Preconditions.Select(precondition => precondition.Exception), .. Entry.Contract.Exceptions];
                 return true;
             }
 
-            Current = Contract.InheritDoc == FullMethodName.Empty
+            Current = Entry.InheritDoc == FullMemberName.Empty
                 ? GetInheritedMethod(Current)
-                : FindMethod(compilation, Contract.InheritDoc);
+                : FindMethod(compilation, Entry.InheritDoc);
         }
 
         return false;
@@ -97,6 +97,6 @@ internal static class ContractLookup
         return null;
     }
 
-    private static IMethodSymbol? FindMethod(Compilation compilation, FullMethodName name)
+    private static IMethodSymbol? FindMethod(Compilation compilation, FullMemberName name)
         => DocumentationCommentId.GetFirstSymbolForDeclarationId($"{MethodIdPrefix}{name.Namespace}.{name.TypeName}.{name.Signature}", compilation) as IMethodSymbol;
 }

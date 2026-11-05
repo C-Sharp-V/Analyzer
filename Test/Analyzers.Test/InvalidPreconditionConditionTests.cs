@@ -454,4 +454,284 @@ internal sealed class InvalidPreconditionConditionTests
             private static bool IsPositive(int value) => value > 0;
         }
         """;
+
+    [TestCase("count >= 0")]
+    [TestCase("count <= Maximum")]
+    [TestCase("other is null || other.Count <= count")]
+    [TestCase("System.IO.File.Exists(Name)")]
+    public async Task TestIgnoresValidConditionOnConstructor(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                public const int Maximum = 100;
+                public const string Name = "records.txt";
+
+                /// <precondition condition="{{condition}}" cref="System.ArgumentException">The arguments are valid.</precondition>
+                public Records(int count, Records other)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // The object does not exist when the client checks the precondition of a constructor.
+    [TestCase("this.Count >= 0")]
+    [TestCase("Count >= 0")]
+    [TestCase("IsValid()")]
+    [TestCase("this != other")]
+    public async Task TestReportsThisInConstructor(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                /// <precondition {|#0:condition="{{condition}}"|} cref="System.ArgumentException">The arguments are valid.</precondition>
+                public Records(int count, Records other)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+
+                public bool IsValid() => true;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    // The body of a constructor follows its constructor initializer, which is kept.
+    [TestCase(": base(count)")]
+    [TestCase(": this()")]
+    public async Task TestIgnoresConstructorWithInitializer(string initializer)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Base(int count)
+            {
+                public int Count { get; } = count;
+            }
+
+            public class Records : Base
+            {
+                public Records() : base(0)
+                {
+                }
+
+                /// <precondition condition="count >= 0" cref="System.ArgumentException">The count must not be negative.</precondition>
+                public Records(int count) {{initializer}}
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsInaccessibleMemberInConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                private const int Maximum = 100;
+
+                /// <precondition {|#0:condition="count <= Maximum"|} cref="System.ArgumentException">The count is not too large.</precondition>
+                public Records(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'count <= Maximum' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [TestCase("class Records(int count)")]
+    [TestCase("struct Records(int count)")]
+    [TestCase("record Records(int count)")]
+    [TestCase("record struct Records(int count)")]
+    public async Task TestIgnoresValidConditionOnPrimaryConstructor(string declaration)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            /// <precondition condition="count >= 0" cref="System.ArgumentException">The count must not be negative.</precondition>
+            public {{declaration}}
+            {
+                public int Size => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // In a positional record, the parameter hides the property of the same name.
+    [Test]
+    public async Task TestIgnoresParameterOfPositionalRecord()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <precondition condition="Count >= 0" cref="System.ArgumentException">The count must not be negative.</precondition>
+            public record Records(int Count);
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [TestCase("Size >= 0")]
+    [TestCase("this.Size >= 0")]
+    public async Task TestReportsThisInPrimaryConstructor(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            /// <precondition {|#0:condition="{{condition}}"|} cref="System.ArgumentException">The count must not be negative.</precondition>
+            public class Records(int count)
+            {
+                public int Size => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    // The documentation of a part of a partial type documents the primary constructor declared in another part.
+    [Test]
+    public async Task TestBindsPrimaryConstructorOfOtherPart()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <precondition condition="count >= 0" cref="System.ArgumentException">The count must not be negative.</precondition>
+            /// <precondition {|#0:condition="size >= 0"|} cref="System.ArgumentException">The size must not be negative.</precondition>
+            public partial class Records
+            {
+            }
+
+            public partial class Records(int count)
+            {
+                public int Size => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'size >= 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [TestCase("public int Count { get; set; }", "value >= 0", "set")]
+    [TestCase("public int Count { get; init; }", "value >= 0", "set")]
+    [TestCase("public int Count { set { } }", "value >= 0", "")]
+    [TestCase("public int this[int index] { get => index; set { } }", "index >= 0", "")]
+    [TestCase("public int this[int index] { get => index; set { } }", "index >= 0 && value >= index", "set")]
+    [TestCase("public static int Total { get; set; }", "value >= Minimum", "set")]
+    [TestCase("public int Count { get; private set; }", "value <= Limit", "set")]
+    public async Task TestIgnoresValidConditionOnAccessor(string member, string condition, string accessor)
+    {
+        string AccessorAttribute = accessor.Length > 0 ? $" accessor=\"{accessor}\"" : string.Empty;
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                public const int Minimum = 0;
+                private const int Limit = 100;
+
+                /// <precondition condition="{{condition}}" cref="System.ArgumentException"{{AccessorAttribute}}>The value is valid.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // A condition without accessor attribute applies to every accessor, and value does not exist in the get accessor.
+    [TestCase("public int Count { get; set; }", "value >= 0", "")]
+    [TestCase("public int Count { get; set; }", "value >= 0", "get")]
+    [TestCase("public static int Total { get; set; }", "value >= Size", "set")]
+    [TestCase("public int Count { get; private set; }", "Limit > 0", "")]
+    [TestCase("public int this[int index] { get => index; set { } }", "count >= 0", "")]
+    public async Task TestReportsInvalidConditionOnAccessor(string member, string condition, string accessor)
+    {
+        string AccessorAttribute = accessor.Length > 0 ? $" accessor=\"{accessor}\"" : string.Empty;
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                private const int Limit = 100;
+
+                public int Size { get; }
+
+                /// <precondition {|#0:condition="{{condition}}"|} cref="System.ArgumentException"{{AccessorAttribute}}>The value is valid.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    // A condition invalid for both accessors is reported once.
+    [Test]
+    public async Task TestReportsConditionInvalidForEveryAccessorOnce()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <precondition {|#0:condition="x is whatever"|} cref="System.ArgumentException">The value is valid.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'x is whatever' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [TestCase("public interface Records", "int Count { get; set; }")]
+    [TestCase("public abstract class Records", "public abstract int Count { get; set; }")]
+    [TestCase("public partial class Records", "public partial int Count { get; set; }\npublic partial int Count { get => 0; set { } }")]
+    public async Task TestIgnoresAccessorWithoutBody(string declaration, string member)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            {{declaration}}
+            {
+                /// <precondition condition="value >= 0" cref="System.ArgumentException" accessor="set">The count must not be negative.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

@@ -155,4 +155,42 @@ internal sealed class MalformedNoThrowTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [TestCase("<nothrow accessor=\"get\"/>")]
+    [TestCase("<nothrow accessor=\"set\"></nothrow>")]
+    public async Task TestIgnoresAccessorAttribute(string tag)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Numbers
+            {
+                /// {{tag}}
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The first attribute other than accessor is reported, and an attribute with a prefix is not the accessor attribute.
+    [TestCase("<nothrow accessor=\"get\" {|#0:cref=\"System.IO.IOException\"|}/>", "cref")]
+    [TestCase("<nothrow {|#0:x:accessor=\"get\"|}/>", "x:accessor")]
+    public async Task TestReportsAttributeOtherThanAccessor(string tag, string attributeName)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Numbers
+            {
+                /// {{tag}}
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'nothrow' has an unknown '{attributeName}' attribute")).ConfigureAwait(false);
+    }
 }

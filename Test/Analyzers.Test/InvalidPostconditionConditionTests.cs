@@ -663,4 +663,175 @@ internal sealed class InvalidPostconditionConditionTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
+
+    // A postcondition of a constructor describes the created object, and can use this.
+    [TestCase("Count == count")]
+    [TestCase("this.Count >= 0")]
+    [TestCase("IsValid()")]
+    public async Task TestIgnoresValidConditionOnConstructor(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                /// <postcondition condition="{{condition}}">The records are valid.</postcondition>
+                public Records(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+
+                public bool IsValid() => true;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // A constructor has no return value.
+    [TestCase("public Records(int count) { }")]
+    [TestCase("public Records(int result) { }")]
+    public async Task TestReportsResultInConstructor(string constructor)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                /// <postcondition {|#0:condition="result is not null"|}>The records are valid.</postcondition>
+                {{constructor}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'result is not null' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresValidConditionOnPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <postcondition condition="Size == count">The size is the count.</postcondition>
+            public class Records(int count)
+            {
+                public int Size => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsResultInPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <postcondition {|#0:condition="result is not null"|}>The records are valid.</postcondition>
+            public class Records(int count)
+            {
+                public int Size => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'result is not null' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    // The return value of a get accessor has the type of its property or indexer.
+    [TestCase("public int Count { get; set; }", "result >= 0", "get")]
+    [TestCase("public int Count => 0;", "result >= 0", "")]
+    [TestCase("public string Name { get; } = string.Empty;", "result.Length >= 0", "")]
+    [TestCase("public int this[int index] { get => index; set { } }", "result >= index", "get")]
+    [TestCase("public static int Total { get; set; }", "result >= 0", "get")]
+    [TestCase("public System.Threading.Tasks.Task<int> Pending => System.Threading.Tasks.Task.FromResult(0);", "result >= 0", "")]
+    [TestCase("public ref int First => ref Values[0];", "result >= 0", "")]
+    [TestCase("public int Count { get; set; }", "Count == value", "set")]
+    [TestCase("public int this[int index] { get => index; set { } }", "this[index] == value", "set")]
+    public async Task TestIgnoresValidConditionOnAccessor(string member, string condition, string accessor)
+    {
+        string AccessorAttribute = accessor.Length > 0 ? $" accessor=\"{accessor}\"" : string.Empty;
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                public int[] Values { get; } = [0];
+
+                /// <postcondition condition="{{condition}}"{{AccessorAttribute}}>The value is valid.</postcondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // A set or init accessor has no return value, and a condition without accessor attribute applies to every accessor.
+    [TestCase("public int Count { get; set; }", "result >= 0", "")]
+    [TestCase("public int Count { get; set; }", "result >= 0", "set")]
+    [TestCase("public int Count { get; init; }", "result >= 0", "set")]
+    [TestCase("public int Count { get; set; }", "value >= 0", "get")]
+    [TestCase("public int Count { get; set; }", "nameof(result) is not null", "get")]
+    public async Task TestReportsInvalidConditionOnAccessor(string member, string condition, string accessor)
+    {
+        string AccessorAttribute = accessor.Length > 0 ? $" accessor=\"{accessor}\"" : string.Empty;
+        string Source = $$"""
+            namespace Sample;
+
+            public class Records
+            {
+                /// <postcondition {|#0:condition="{{condition}}"|}{{AccessorAttribute}}>The value is valid.</postcondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresValidConditionOnGenericProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Box<T>
+                where T : class
+            {
+                /// <postcondition condition="result is not null" accessor="get">The value is never null.</postcondition>
+                public T Value { get; set; } = default!;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresValidConditionOnExtensionProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Extensions
+            {
+                extension(string text)
+                {
+                    /// <postcondition condition="result == text.Length">The size is the length of the text.</postcondition>
+                    public int Size => text.Length;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

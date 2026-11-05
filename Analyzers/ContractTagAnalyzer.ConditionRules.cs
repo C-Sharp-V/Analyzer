@@ -16,17 +16,35 @@ public sealed partial class ContractTagAnalyzer
 
     private static bool IsValidCondition(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
-        // ! The expression is the initializer of the local declaration that BindConditions puts in the body of the method that has the condition.
-        MethodDeclarationSyntax Method = expression.FirstAncestorOrSelf<MethodDeclarationSyntax>()!;
+        // ! The expression is the initializer of the local declaration that BindConditions puts in the body of the method, the constructor or the synthetic method where the condition is bound.
+        BaseMethodDeclarationSyntax Method = expression.FirstAncestorOrSelf<BaseMethodDeclarationSyntax>()!;
 
         // ! The declared symbol is always a method symbol, even if it represents something invalid.
         IMethodSymbol MethodSymbol = model.GetDeclaredSymbol(Method, cancellationToken)!;
 
+        IOperation Operation = GetConditionOperation(model, expression, cancellationToken);
+        bool IsConstructorPrecondition = condition.Member.Kind == CodeMemberKind.Constructor && !condition.IsPostcondition;
+
         return !HasBindingError(model, condition, expression, cancellationToken) &&
                !expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax) &&
-               !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.IsPostcondition, cancellationToken) &&
-               !AccessesProtectedMemberOutsideThis(model, expression, cancellationToken);
+               !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.Member.Symbol, condition.IsPostcondition, cancellationToken) &&
+               !AccessesProtectedMemberOutsideThis(Operation) &&
+               !(IsConstructorPrecondition && UsesThis(Operation));
     }
+
+    private static IOperation GetConditionOperation(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
+    {
+        // The operation is taken from the initializer clause, because an expression in parentheses or in checked() has no operation of its own.
+        // ! expression.Parent is always the EqualsValueClauseSyntax that BindConditions creates.
+        EqualsValueClauseSyntax Clause = (EqualsValueClauseSyntax)expression.Parent!;
+
+        // ! GetOperation on that clause always returns an operation.
+        return model.GetOperation(Clause, cancellationToken)!;
+    }
+
+    // The object does not exist when the client checks the precondition of a constructor, so the condition cannot use this, explicitly or implicitly.
+    private static bool UsesThis(IOperation operation)
+        => operation.DescendantsAndSelf().Any(item => item is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance });
 
     private static bool HasBindingError(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
@@ -49,16 +67,17 @@ public sealed partial class ContractTagAnalyzer
         _ => false,
     };
 
-    private static bool ReferencesInaccessibleSymbol(SemanticModel model, ExpressionSyntax expression, IMethodSymbol method, bool isPostcondition, CancellationToken cancellationToken)
+    // The out parameters are those of the method where the condition is bound, and the accessibility is checked against the code member.
+    private static bool ReferencesInaccessibleSymbol(SemanticModel model, ExpressionSyntax expression, IMethodSymbol boundMethod, IMethodSymbol member, bool isPostcondition, CancellationToken cancellationToken)
     {
         foreach (SyntaxNode Node in expression.DescendantNodesAndSelf())
         {
             ISymbol? Symbol = model.GetSymbolInfo(Node, cancellationToken).Symbol;
 
-            if (Symbol is IParameterSymbol { RefKind: RefKind.Out } Parameter && !isPostcondition && SymbolEqualityComparer.Default.Equals(Parameter.ContainingSymbol, method))
+            if (Symbol is IParameterSymbol { RefKind: RefKind.Out } Parameter && !isPostcondition && SymbolEqualityComparer.Default.Equals(Parameter.ContainingSymbol, boundMethod))
                 return true;
 
-            if (Symbol is not null && !IsAccessibleToClients(Symbol, method))
+            if (Symbol is not null && !IsAccessibleToClients(Symbol, member))
                 return true;
         }
 
@@ -86,16 +105,9 @@ public sealed partial class ContractTagAnalyzer
         _ => true,
     };
 
-    private static bool AccessesProtectedMemberOutsideThis(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
+    private static bool AccessesProtectedMemberOutsideThis(IOperation operation)
     {
-        // The operation is taken from the initializer clause, because an expression in parentheses or in checked() has no operation of its own.
-        // ! expression.Parent is always the EqualsValueClauseSyntax that BindConditions creates.
-        EqualsValueClauseSyntax Clause = (EqualsValueClauseSyntax)expression.Parent!;
-
-        // ! GetOperation on that clause always returns an operation.
-        IOperation Operation = model.GetOperation(Clause, cancellationToken)!;
-
-        foreach (IOperation Item in Operation.DescendantsAndSelf())
+        foreach (IOperation Item in operation.DescendantsAndSelf())
         {
             ISymbol? Member = Item switch
             {

@@ -1,6 +1,7 @@
 namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -21,32 +22,37 @@ public sealed partial class ContractTagAnalyzer
     private const string TaskName = "System.Threading.Tasks.Task";
     private const string ValueTaskName = "System.Threading.Tasks.ValueTask";
 
-    private static void AddCondition(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag, List<ContractCondition> conditionList)
+    private static void AddConditions(SemanticModelAnalysisContext context, ContractTag tag, ImmutableArray<CodeMember> coveredList, List<ContractCondition> conditionList)
     {
+        // A tag whose accessor attribute selects no accessor applies to no code member, and its condition is not checked.
+        if (coveredList.Length == 0)
+            return;
+
         // ! If we reach this step, the tag is always a text attribute.
         XmlAttributeSyntax TagAttribute = tag.FindAttribute(ContractTag.ConditionAttributeName)!;
         Debug.Assert(TagAttribute is XmlTextAttributeSyntax, "If we reach this step, the tag is always a text attribute");
         XmlTextAttributeSyntax Attribute = (XmlTextAttributeSyntax)TagAttribute;
 
         string Text = ContractTag.GetValue(Attribute);
-        ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: method.SyntaxTree.Options, consumeFullText: true);
-        ContractCondition Condition = new(method, Attribute, Text, Expression, IsPostcondition: tag.Kind == ContractTagKind.Postcondition);
+        ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Attribute.SyntaxTree.Options, consumeFullText: true);
+        bool IsPostcondition = tag.Kind == ContractTagKind.Postcondition;
 
         if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) ||
-            (Condition.IsPostcondition && DeclaresResultVariable(Expression)))
+            (IsPostcondition && DeclaresResultVariable(Expression)))
         {
-            ReportInvalidCondition(context, Condition);
+            ReportInvalidCondition(context, Attribute, Text, IsPostcondition);
+            return;
         }
-        else
-        {
-            conditionList.Add(Condition);
-        }
+
+        // A condition that applies to several accessors is checked against each of them.
+        foreach (CodeMember Member in coveredList)
+            conditionList.Add(new ContractCondition(Member, Attribute, Text, Expression, IsPostcondition));
     }
 
-    private static void ReportInvalidCondition(SemanticModelAnalysisContext context, ContractCondition condition)
+    private static void ReportInvalidCondition(SemanticModelAnalysisContext context, XmlTextAttributeSyntax attribute, string text, bool isPostcondition)
     {
-        DiagnosticDescriptor Descriptor = condition.IsPostcondition ? Descriptors.InvalidPostconditionCondition : Descriptors.InvalidPreconditionCondition;
-        context.ReportDiagnostic(Diagnostic.Create(Descriptor, condition.Attribute.GetLocation(), condition.Text));
+        DiagnosticDescriptor Descriptor = isPostcondition ? Descriptors.InvalidPostconditionCondition : Descriptors.InvalidPreconditionCondition;
+        context.ReportDiagnostic(Diagnostic.Create(Descriptor, attribute.GetLocation(), text));
     }
 
     private static void ValidateConditions(SemanticModelAnalysisContext context, List<ContractCondition> conditionList)
@@ -56,6 +62,7 @@ public sealed partial class ContractTagAnalyzer
 
         SemanticModel BoundModel = BindConditions(context.SemanticModel, conditionList, context.CancellationToken);
         SyntaxNode BoundRoot = BoundModel.SyntaxTree.GetRoot(context.CancellationToken);
+        HashSet<XmlTextAttributeSyntax> ReportedSet = [];
 
         foreach (ContractCondition Condition in conditionList)
         {
@@ -63,24 +70,48 @@ public sealed partial class ContractTagAnalyzer
             Debug.Assert(Node is ExpressionSyntax, "The node is created as an expression syntax");
             ExpressionSyntax BoundExpression = (ExpressionSyntax)Node;
 
-            if (!IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken))
-                ReportInvalidCondition(context, Condition);
+            // A condition checked against several accessors is reported once.
+            if (!IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken) && ReportedSet.Add(Condition.Attribute))
+                ReportInvalidCondition(context, Condition.Attribute, Condition.Text, Condition.IsPostcondition);
         }
     }
 
     private static SemanticModel BindConditions(SemanticModel model, List<ContractCondition> conditionList, CancellationToken cancellationToken)
     {
-        Dictionary<MethodDeclarationSyntax, BlockSyntax> BodyTable = [];
+        Dictionary<SyntaxNode, BlockSyntax> BodyTable = [];
+        Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> SyntheticTable = [];
 
-        foreach (IGrouping<MethodDeclarationSyntax, ContractCondition> Group in conditionList.GroupBy(condition => condition.Method))
-            BodyTable.Add(Group.Key, CreateConditionBody(model, Group.Key, Group, cancellationToken));
+        foreach (IGrouping<CodeMember, ContractCondition> Group in conditionList.GroupBy(condition => condition.Member))
+        {
+            CodeMember Member = Group.Key;
+            BlockSyntax Body = CreateConditionBody(model.Compilation, Member, Group);
+
+            if (Member.Declaration is BaseMethodDeclarationSyntax Method)
+                BodyTable.Add(Method, Body);
+            else
+                AddSyntheticMethod(SyntheticTable, Member, Body, cancellationToken);
+        }
 
         SyntaxTree Tree = model.SyntaxTree;
-        SyntaxNode BoundRoot = Tree.GetRoot(cancellationToken).ReplaceNodes(BodyTable.Keys, (original, _) => ReplaceBody(original, BodyTable[original]));
+        SyntaxNode BoundRoot = Tree.GetRoot(cancellationToken).ReplaceNodes(BodyTable.Keys.Concat(SyntheticTable.Keys), (original, rewritten) => RewriteNode(original, rewritten, BodyTable, SyntheticTable));
         SyntaxTree BoundTree = Tree.WithRootAndOptions(BoundRoot, Tree.Options);
         Compilation BoundCompilation = model.Compilation.ReplaceSyntaxTree(Tree, BoundTree);
 
         return GetSemanticModel(BoundCompilation, BoundTree);
+    }
+
+    // A method or a constructor gets the conditions as its body, and a type gets the synthetic methods of its primary constructor and of its accessors.
+    private static SyntaxNode RewriteNode(SyntaxNode original, SyntaxNode rewritten, Dictionary<SyntaxNode, BlockSyntax> bodyTable, Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> syntheticTable)
+    {
+        SyntaxNode Result = rewritten;
+
+        if (Result is BaseMethodDeclarationSyntax Method && bodyTable.TryGetValue(original, out BlockSyntax? Body))
+            Result = ReplaceBody(Method, Body);
+
+        if (Result is TypeDeclarationSyntax Type && syntheticTable.TryGetValue(original, out List<MemberDeclarationSyntax>? SyntheticList))
+            Result = Type.AddMembers([.. SyntheticList]);
+
+        return Result;
     }
 
 #pragma warning disable RS1030 // Do not invoke Compilation.GetSemanticModel() method within a diagnostic analyzer: a speculative semantic model reports no binding error, so the conditions are bound in a copy of the tree with its own semantic model.
@@ -88,7 +119,8 @@ public sealed partial class ContractTagAnalyzer
         => compilation.GetSemanticModel(tree);
 #pragma warning restore RS1030
 
-    private static MethodDeclarationSyntax ReplaceBody(MethodDeclarationSyntax method, BlockSyntax body)
+    // The body of a constructor follows its constructor initializer, which is kept.
+    private static BaseMethodDeclarationSyntax ReplaceBody(BaseMethodDeclarationSyntax method, BlockSyntax body)
     {
         // A method without a body is bound as if it had one, so the modifiers that forbid a body are removed.
         SyntaxTokenList ModifierList = SyntaxFactory.TokenList(method.Modifiers.Where(modifier => !modifier.IsKind(SyntaxKind.AbstractKeyword) && !modifier.IsKind(SyntaxKind.ExternKeyword)));
@@ -96,11 +128,9 @@ public sealed partial class ContractTagAnalyzer
         return method.WithModifiers(ModifierList).WithBody(body).WithExpressionBody(null).WithSemicolonToken(default);
     }
 
-    private static BlockSyntax CreateConditionBody(SemanticModel model, MethodDeclarationSyntax method, IEnumerable<ContractCondition> conditions, CancellationToken cancellationToken)
+    private static BlockSyntax CreateConditionBody(Compilation compilation, CodeMember member, IEnumerable<ContractCondition> conditions)
     {
-        // ! The declared symbol is always a method symbol, even if it represents something invalid.
-        IMethodSymbol DeclaredSymbol = model.GetDeclaredSymbol(method, cancellationToken)!;
-        TypeSyntax? ResultType = GetResultType(model.Compilation, DeclaredSymbol);
+        TypeSyntax? ResultType = GetResultType(compilation, member.Symbol);
 
         return SyntaxFactory.Block(conditions.Select(condition => CreateConditionBlock(condition, condition.IsPostcondition ? ResultType : null)));
     }

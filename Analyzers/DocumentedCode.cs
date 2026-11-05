@@ -10,10 +10,10 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
-/// Represents the code that a documentation comment documents: a method, a constructor, a primary constructor, or nothing for a type without a primary constructor.
+/// Represents the code that a documentation comment documents: a method, a constructor, a primary constructor, an accessor, or nothing for a type without a primary constructor.
 /// </summary>
 /// <param name="Kind">The kind of code, as it begins a diagnostic message in the language of the message, such as <c>Method</c>.</param>
-/// <param name="Name">The name of the method, or of the type for a constructor or a type.</param>
+/// <param name="Name">The name of the method, of the type for a constructor or a type, or of the property or the indexer for an accessor.</param>
 /// <param name="IsConstructor">Whether the code is the code of a constructor.</param>
 /// <param name="Roots">The syntax nodes that contain the code, such as the declaration of a method or the initializers of fields.</param>
 /// <param name="ImplicitBaseConstructor">The base constructor that the code calls implicitly, if any.</param>
@@ -42,6 +42,26 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
 
         return Result;
     }
+
+    /// <summary>
+    /// Gets the documented code of an accessor of a property or an indexer.
+    /// </summary>
+    /// <param name="accessor">The accessor.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The documented code, with no syntax node if the accessor is auto-implemented.</returns>
+    public static DocumentedCode CreateForAccessor(CodeMember accessor, CancellationToken cancellationToken)
+    {
+        // The documentation of a partial property is on its definition, and the code in its implementation.
+        IMethodSymbol CodeSymbol = accessor.Symbol.PartialImplementationPart ?? accessor.Symbol;
+
+        // The code of an accessor is its body or expression body: the initializer of a property runs in the constructors.
+        List<SyntaxNode> RootList = [.. CodeSymbol.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken)).Where(HasAccessorCode)];
+
+        return new DocumentedCode(accessor.CapitalizedKind, accessor.Name, IsConstructor: false, [.. RootList], ImplicitBaseConstructor: null);
+    }
+
+    private static bool HasAccessorCode(SyntaxNode declaration)
+        => declaration is ArrowExpressionClauseSyntax or AccessorDeclarationSyntax { Body: not null } or AccessorDeclarationSyntax { ExpressionBody: not null };
 
     private static DocumentedCode? CreateForMethod(MethodDeclarationSyntax method, SemanticModel model, CancellationToken cancellationToken)
     {

@@ -96,8 +96,9 @@ internal sealed class UndocumentedExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
     }
 
+    // As in a method, an ArgumentException in a constructor is assumed to be thrown when a precondition is not met.
     [Test]
-    public async Task TestReportsArgumentExceptionInConstructor()
+    public async Task TestIgnoresArgumentExceptionInConstructor()
     {
         const string Source = """
             using System;
@@ -110,15 +111,12 @@ internal sealed class UndocumentedExceptionTests
                 public Reader(string path)
                 {
                     if (path.Length == 0)
-                        {|#0:throw new ArgumentException("The path is empty.", nameof(path));|}
+                        throw new ArgumentException("The path is empty.", nameof(path));
                 }
             }
             """;
 
-        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
-            Source,
-            isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'ArgumentException', which is not documented")).ConfigureAwait(false);
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
     [Test]
@@ -365,14 +363,14 @@ internal sealed class UndocumentedExceptionTests
             public class Reader(string path)
             {
                 /// <summary>Gets the path of the file.</summary>
-                public string Path { get; } = path ?? {|#0:throw new ArgumentNullException(nameof(path))|};
+                public string Path { get; } = path ?? {|#0:throw new InvalidOperationException()|};
             }
             """;
 
         await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'ArgumentNullException', which is not documented")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' may throw 'InvalidOperationException', which is not documented")).ConfigureAwait(false);
     }
 
     [Test]

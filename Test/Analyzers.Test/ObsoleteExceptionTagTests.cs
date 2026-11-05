@@ -53,19 +53,82 @@ internal sealed class ObsoleteExceptionTagTests
         await AnalyzerVerifier.VerifyAsync<ObsoleteExceptionTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestIgnoresConstructor()
+    [TestCase("public Reader(string path) { }")]
+    [TestCase("public string Path { get; set; } = string.Empty;")]
+    [TestCase("public string this[string path] => path;")]
+    public async Task TestReportsArgumentExceptionOnMember(string member)
     {
-        const string Source = """
+        string Source = $$"""
             namespace Sample;
 
             public class Reader
             {
-                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                /// <summary>Initializes the reader.</summary>
+                /// <exception {|#0:cref="System.ArgumentNullException"|}>path must not be null.</exception>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ObsoleteExceptionTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // The documentation comment of a type with a primary constructor documents that constructor.
+    [TestCase("class Reader(string path)")]
+    [TestCase("struct Reader(string path)")]
+    [TestCase("record Reader(string Path)")]
+    [TestCase("record struct Reader(string Path)")]
+    public async Task TestReportsArgumentExceptionOnPrimaryConstructor(string declaration)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            /// <summary>Reads files.</summary>
+            /// <exception {|#0:cref="System.ArgumentNullException"|}>path must not be null.</exception>
+            public {{declaration}};
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ObsoleteExceptionTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // A precondition cannot replace the tag on a member that does not support contract tags.
+    [TestCase("static Reader() { }")]
+    [TestCase("public static Reader operator +(Reader a, Reader b) => a;")]
+    [TestCase("public class Inner { }")]
+    [TestCase("public event System.Action? Changed;")]
+    public async Task TestIgnoresUnsupportedMember(string member)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <summary>Initializes the reader.</summary>
                 /// <exception cref="System.ArgumentNullException">path must not be null.</exception>
-                public Reader(string path)
-                {
-                }
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ObsoleteExceptionTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresOtherExceptionOnPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>Reads files.</summary>
+            /// <exception cref="System.IO.IOException">The file cannot be read.</exception>
+            public class Reader(string path)
+            {
+                /// <summary>Gets the path.</summary>
+                public string Path => path;
             }
             """;
 
@@ -314,5 +377,37 @@ internal sealed class ObsoleteExceptionTagTests
             isCSharpV: true,
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead"),
             AnalyzerVerifier.Diagnostic(Id, 1, "Tag 'exception' for 'ArgumentException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestCodeFixKeepsAccessorAttribute()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <summary>Gets or sets the count.</summary>
+                /// <exception {|#0:cref="System.ArgumentOutOfRangeException"|} accessor="set">The count must not be negative.</exception>
+                public int Count { get; set; }
+            }
+            """;
+
+        const string FixedSource = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <summary>Gets or sets the count.</summary>
+                /// <precondition condition="" cref="System.ArgumentOutOfRangeException" accessor="set">The count must not be negative.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentOutOfRangeException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
     }
 }

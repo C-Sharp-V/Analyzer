@@ -63,10 +63,10 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
                                                          .Select(tag => tag.Type)
                                                          .Where(type => !SymbolEqualityComparer.Default.Equals(type, exceptionType))];
 
-        // The ignored types are not checked, and ArgumentException is ignored in methods, which will use preconditions instead.
+        // The ignored types are not checked, and ArgumentException is ignored, since methods and constructors will use preconditions instead.
         List<INamedTypeSymbol> SkippedTypeList = [.. ignoredTypeList];
 
-        if (!IsConstructor && argumentException is not null)
+        if (argumentException is not null)
             SkippedTypeList.Add(argumentException);
 
         SemanticModelProvider Models = new(context.SemanticModel);

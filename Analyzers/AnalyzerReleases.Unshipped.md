@@ -19,3 +19,4 @@ CSV2007 | Documentation | Warning | ContractTagAnalyzer
 CSV2008 | Documentation | Warning | ContractTagAnalyzer
 CSV2009 | Documentation | Warning | ContractTagAnalyzer
 CSV2010 | Documentation | Warning | ContractTagAnalyzer
+CSV2011 | Documentation | Warning | ContractTagAnalyzer

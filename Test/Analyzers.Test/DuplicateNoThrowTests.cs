@@ -131,4 +131,149 @@ internal sealed class DuplicateNoThrowTests
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task TestReportsDuplicateInConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <nothrow/>
+                /// <{|#0:nothrow|}/>
+                public Reader()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' has more than one 'nothrow' tag")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsDuplicateInPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <nothrow/>
+            /// <{|#0:nothrow|}/>
+            public record Reader(string Path);
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' has more than one 'nothrow' tag")).ConfigureAwait(false);
+    }
+
+    [TestCase("<nothrow/>", "<{|#0:nothrow|} accessor=\"get\"/>", "Getter of property 'Count'")]
+    [TestCase("<nothrow/>", "<{|#0:nothrow|} accessor=\"set\"/>", "Setter of property 'Count'")]
+    [TestCase("<nothrow accessor=\"get\"/>", "<{|#0:nothrow|}/>", "Getter of property 'Count'")]
+    [TestCase("<nothrow accessor=\"set\"/>", "<{|#0:nothrow|} accessor=\"set\"/>", "Setter of property 'Count'")]
+    public async Task TestReportsDuplicateInAccessor(string first, string second, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Reader
+            {
+                /// {{first}}
+                /// {{second}}
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{name} has more than one 'nothrow' tag")).ConfigureAwait(false);
+    }
+
+    // A tag that duplicates several accessors is reported once, naming the get accessor.
+    [TestCase("public int Count { get; init; }", "Getter of property 'Count'")]
+    [TestCase("public int this[int index] { get => index; set { } }", "Getter of indexer 'this[int]'")]
+    public async Task TestNamesGetterInMessage(string member, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <nothrow accessor="set"/>
+                /// <nothrow accessor="get"/>
+                /// <{|#0:nothrow|}/>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{name} has more than one 'nothrow' tag")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestNamesInitAccessorInMessage()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <nothrow accessor="set"/>
+                /// <{|#0:nothrow|}/>
+                public int Count { get; init; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Init accessor of property 'Count' has more than one 'nothrow' tag")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresTagsForDifferentAccessors()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <nothrow accessor="get"/>
+                /// <nothrow accessor="set"/>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A tag whose accessor attribute is reported by CSV2011 covers no accessor, and is neither reported nor considered as a preceding tag.
+    [Test]
+    public async Task TestIgnoresTagWithInvalidAccessor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <nothrow {|#0:accessor="Get"|}/>
+                /// <nothrow/>
+                /// <nothrow {|#1:accessor="set"|}/>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2011", 0, "Attribute 'accessor' has the value 'Get', which is neither 'get' nor 'set'"),
+            AnalyzerVerifier.Diagnostic("CSV2011", 1, "Property 'Count' has no 'set' or 'init' accessor")).ConfigureAwait(false);
+    }
 }

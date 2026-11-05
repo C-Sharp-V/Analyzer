@@ -1,5 +1,7 @@
 namespace CSharpV.Analyzers;
 
+using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -9,16 +11,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
-    private static void AnalyzeExceptionType(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag)
+    private static void AnalyzeExceptionType(SemanticModelAnalysisContext context, ContractTag tag, ImmutableArray<CodeMember> coveredList)
     {
-        if (tag.FindAttribute(ContractTag.CrefAttributeName) is not XmlCrefAttributeSyntax Attribute ||
-            context.SemanticModel.GetDeclaredSymbol(method, context.CancellationToken) is not IMethodSymbol MethodSymbol)
-        {
-            return;
-        }
-
         // A cref that is malformed (CS1584) or cannot be resolved (CS1574) is reported by the compiler, and is not reported again.
-        if (Attribute.ContainsDiagnostics ||
+        if (tag.FindAttribute(ContractTag.CrefAttributeName) is not XmlCrefAttributeSyntax Attribute ||
+            Attribute.ContainsDiagnostics ||
             context.SemanticModel.GetSymbolInfo(Attribute.Cref, context.CancellationToken).Symbol is not ISymbol Symbol)
         {
             return;
@@ -28,11 +25,19 @@ public sealed partial class ContractTagAnalyzer
         Location Location = Attribute.GetLocation();
 
         if (Symbol is not INamedTypeSymbol Type)
+        {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.ExceptionIsNotType, Location, TypeName));
-        else if (!DerivesFromArgumentException(context.SemanticModel.Compilation, Type))
+            return;
+        }
+
+        // A tag whose accessor attribute selects no accessor applies to no code member, and its type is not checked.
+        if (coveredList.Length == 0)
+            return;
+
+        if (!DerivesFromArgumentException(context.SemanticModel.Compilation, Type))
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, LocalizedText.Create(nameof(Resources.ExceptionTypeNotArgumentException))));
-        else if (!AccessibilityHelper.IsAtLeastAsAccessible(Type, MethodSymbol))
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, LocalizedText.Create(nameof(Resources.ExceptionTypeLessAccessible), MethodSymbol.Name)));
+        else if (coveredList.FirstOrDefault(member => !AccessibilityHelper.IsAtLeastAsAccessible(Type, member.Symbol)) is CodeMember LessAccessible)
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidExceptionType, Location, TypeName, new LocalizedFormat(nameof(Resources.ExceptionTypeLessAccessible), LessAccessible.LowercaseKind, LessAccessible.Name)));
     }
 
     // When the compilation doesn't know ArgumentException, the type cannot be checked and is not reported.

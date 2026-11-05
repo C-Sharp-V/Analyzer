@@ -1,13 +1,15 @@
 namespace CSharpV.Analyzers;
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports <c>&lt;exception&gt;</c> tags of methods that should be preconditions (CSV1000).
+/// Reports <c>&lt;exception&gt;</c> tags of methods, constructors, properties and indexers that should be preconditions (CSV1000).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
@@ -26,15 +28,31 @@ public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (CSharpVCompiler.IsRunning(start.Options) && ArgumentExceptionHelper.TryGetType(start.Compilation, out INamedTypeSymbol? ArgumentException))
-                start.RegisterSyntaxNodeAction(node => AnalyzeMethod(node, ArgumentException), SyntaxKind.MethodDeclaration);
+            if (!CSharpVCompiler.IsRunning(start.Options) || !ArgumentExceptionHelper.TryGetType(start.Compilation, out INamedTypeSymbol? ArgumentException))
+                return;
+
+            start.RegisterSyntaxNodeAction(
+                node => AnalyzeDeclaration(node, ArgumentException),
+                SyntaxKind.MethodDeclaration,
+                SyntaxKind.ConstructorDeclaration,
+                SyntaxKind.ClassDeclaration,
+                SyntaxKind.StructDeclaration,
+                SyntaxKind.RecordDeclaration,
+                SyntaxKind.RecordStructDeclaration,
+                SyntaxKind.PropertyDeclaration,
+                SyntaxKind.IndexerDeclaration);
         });
     }
 
-    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, INamedTypeSymbol argumentException)
+    // The diagnostic is reported only on members that support <precondition>, which replaces the tag.
+    private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, INamedTypeSymbol argumentException)
     {
-        foreach (ExceptionTag Tag in ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken))
-            if (TypeHelper.IsOrDerivesFrom(Tag.Type, argumentException))
-                context.ReportDiagnostic(Diagnostic.Create(Descriptors.ObsoleteExceptionTag, Tag.Attribute.GetLocation(), Tag.Type.Name));
+        List<ExceptionTag> ObsoleteList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => TypeHelper.IsOrDerivesFrom(tag.Type, argumentException))];
+
+        if (ObsoleteList.Count == 0 || DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is null)
+            return;
+
+        foreach (ExceptionTag Tag in ObsoleteList)
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.ObsoleteExceptionTag, Tag.Attribute.GetLocation(), Tag.Type.Name));
     }
 }

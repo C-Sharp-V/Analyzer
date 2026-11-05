@@ -284,4 +284,104 @@ internal sealed class InvalidExceptionTypeTests
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'")).ConfigureAwait(false);
     }
+
+    [TestCase("public Records(int count) { }", "constructor 'Records'")]
+    [TestCase("public int Count { get; set; }", "getter of property 'Count'")]
+    [TestCase("public int Count { private get; set; }", "setter of property 'Count'")]
+    [TestCase("public int Count { set { } }", "setter of property 'Count'")]
+    [TestCase("public int Count { private get; init; }", "init accessor of property 'Count'")]
+    [TestCase("public int this[int index] { get => index; set { } }", "getter of indexer 'this[int]'")]
+    public async Task TestReportsTypeLessAccessibleThanCodeMember(string member, string name)
+    {
+        string Source = $$"""
+            using System;
+
+            namespace Sample;
+
+            internal class InvalidCountException : ArgumentException
+            {
+            }
+
+            public class Records
+            {
+                /// <precondition condition="true" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Precondition exception type 'InvalidCountException' is less accessible than {name}")).ConfigureAwait(false);
+    }
+
+    [TestCase("class")]
+    [TestCase("record")]
+    [TestCase("struct")]
+    public async Task TestReportsTypeLessAccessibleThanPrimaryConstructor(string kind)
+    {
+        string Source = $$"""
+            using System;
+
+            namespace Sample;
+
+            internal class InvalidCountException : ArgumentException
+            {
+            }
+
+            /// <precondition condition="true" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
+            public {{kind}} Records(int Count);
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'InvalidCountException' is less accessible than constructor 'Records'")).ConfigureAwait(false);
+    }
+
+    // The accessibility of an accessor is that of its own modifier, or else that of its property.
+    [TestCase("public int Count { get; internal set; }", "set")]
+    [TestCase("public int Count { internal get; set; }", "get")]
+    [TestCase("internal int Count { get; set; }", "")]
+    [TestCase("protected internal int this[int index] { get => index; private protected set { } }", "set")]
+    public async Task TestIgnoresInternalTypeOnInternalAccessor(string member, string accessor)
+    {
+        string AccessorAttribute = accessor.Length > 0 ? $" accessor=\"{accessor}\"" : string.Empty;
+        string Source = $$"""
+            using System;
+
+            namespace Sample;
+
+            internal class InvalidCountException : ArgumentException
+            {
+            }
+
+            public class Records
+            {
+                /// <precondition condition="true" cref="InvalidCountException"{{AccessorAttribute}}>The count must not be negative.</precondition>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsTypeNotDerivedFromArgumentExceptionOnAccessor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <precondition condition="value >= 0" {|#0:cref="System.Exception"|} accessor="set">The count must not be negative.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'System.Exception' does not derive from 'ArgumentException'")).ConfigureAwait(false);
+    }
 }

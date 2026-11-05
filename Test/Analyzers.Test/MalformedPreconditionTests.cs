@@ -130,4 +130,40 @@ internal sealed class MalformedPreconditionTests
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Precondition has an unknown 'xml:lang' attribute")).ConfigureAwait(false);
     }
+
+    // The accessor attribute is allowed whatever the member and the value: CSV2011 checks them.
+    [Test]
+    public async Task TestIgnoresAccessorAttribute()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <precondition condition="value >= 0" accessor="set" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsMissingAttributeWithAccessor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Records
+            {
+                /// <{|#0:precondition|} condition="value >= 0" accessor="set">The count must not be negative.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition is missing the 'cref' attribute")).ConfigureAwait(false);
+    }
 }

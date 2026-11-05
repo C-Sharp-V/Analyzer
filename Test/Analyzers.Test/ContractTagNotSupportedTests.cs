@@ -13,15 +13,15 @@ internal sealed class ContractTagNotSupportedTests
     private const string Id = "CSV2000";
 
     [Test]
-    public async Task TestReportsPreconditionOnConstructor()
+    public async Task TestReportsPreconditionOnStaticConstructor()
     {
         const string Source = """
             namespace Sample;
 
             public class RecordList
             {
-                /// <{|#0:precondition|} condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
-                public RecordList(int count)
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+                static RecordList()
                 {
                 }
             }
@@ -30,38 +30,19 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on constructor 'RecordList', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on static constructor 'RecordList', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
     }
 
     [Test]
-    public async Task TestReportsPostconditionOnProperty()
+    public async Task TestReportsPostconditionOnStaticConstructor()
     {
         const string Source = """
             namespace Sample;
 
             public class RecordList
             {
-                /// <{|#0:postcondition|} condition="Count >= 0">The count is not negative.</postcondition>
-                public int Count { get; }
-            }
-            """;
-
-        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
-            Source,
-            isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'postcondition' is not supported on property 'Count', only on methods")).ConfigureAwait(false);
-    }
-
-    [Test]
-    public async Task TestReportsNoThrowOnConstructor()
-    {
-        const string Source = """
-            namespace Sample;
-
-            public class RecordList
-            {
-                /// <{|#0:nothrow|}/>
-                public RecordList()
+                /// <{|#0:postcondition|} condition="true">The list is initialized.</postcondition>
+                static RecordList()
                 {
                 }
             }
@@ -70,12 +51,12 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'nothrow' is not supported on constructor 'RecordList', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'postcondition' is not supported on static constructor 'RecordList', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
     }
 
     // Only CSV2000 is reported: a nothrow tag on a member that doesn't support it is not checked for CSV2008, CSV2009 or CSV2010.
     [Test]
-    public async Task TestReportsOnlyNotSupportedForNoThrowOnProperty()
+    public async Task TestReportsOnlyNotSupportedForNoThrowOnStaticConstructor()
     {
         const string Source = """
             namespace Sample;
@@ -83,23 +64,71 @@ internal sealed class ContractTagNotSupportedTests
             public class RecordList
             {
                 /// <exception cref="System.InvalidOperationException">The list is closed.</exception>
-                /// <{|#0:nothrow|} reason="none">The property does not throw.</nothrow>
+                /// <{|#0:nothrow|} reason="none">The constructor does not throw.</nothrow>
                 /// <{|#1:nothrow|}/>
-                public int Count { get; }
+                static RecordList()
+                {
+                }
             }
             """;
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'nothrow' is not supported on property 'Count', only on methods"),
-            AnalyzerVerifier.Diagnostic(Id, 1, "Tag 'nothrow' is not supported on property 'Count', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'nothrow' is not supported on static constructor 'RecordList', only on methods, constructors, properties and indexers"),
+            AnalyzerVerifier.Diagnostic(Id, 1, "Tag 'nothrow' is not supported on static constructor 'RecordList', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
+    }
+
+    [TestCase("public RecordList(int count) { }")]
+    [TestCase("public int Count { get; set; }")]
+    [TestCase("public int Size => 0;")]
+    [TestCase("public int this[int index] => index;")]
+    [TestCase("public abstract class Item(int count);")]
+    [TestCase("public class Node();")]
+    [TestCase("public struct Point(int x);")]
+    [TestCase("public record Pair(int First, int Second);")]
+    [TestCase("public record struct Range(int Start, int End);")]
+    public async Task TestIgnoresSupportedMember(string member)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <precondition condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+                /// <postcondition condition="true">The result is valid.</postcondition>
+                /// <nothrow/>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The primary constructor of a partial type is documented by the comments of every part of the type.
+    [Test]
+    public async Task TestIgnoresPartOfTypeWithPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <precondition condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+            public partial class RecordList
+            {
+            }
+
+            public partial class RecordList(int count)
+            {
+                public int Count => count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
     [TestCase("~RecordList() { }", "finalizer", "RecordList")]
     [TestCase("public static RecordList operator +(RecordList a, RecordList b) => a;", "operator", "+")]
     [TestCase("public static implicit operator int(RecordList list) => 0;", "conversion operator", "int")]
-    [TestCase("public int this[int index] => index;", "indexer", "this")]
     [TestCase("public event System.Action Changed { add { } remove { } }", "event", "Changed")]
     [TestCase("public event System.Action Cleared;", "event", "Cleared")]
     [TestCase("public int Count;", "field", "Count")]
@@ -125,7 +154,7 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on {kind} '{name}', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on {kind} '{name}', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
     }
 
     [TestCase("extension(string text)", "public int Size => text.Length;", "string")]
@@ -149,7 +178,7 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on extension block '{name}', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Tag 'precondition' is not supported on extension block '{name}', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
     }
 
     // An __arglist receiver is invalid (CS1669), and is a parameter without a type.
@@ -172,13 +201,48 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on extension block '', only on methods"),
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on extension block '', only on methods, constructors, properties and indexers"),
             DiagnosticResult.CompilerError("CS1669").WithLocation(1)).ConfigureAwait(false);
+    }
+
+    // A property outside a type is invalid (CS0116), and has no type where the conditions of its accessors could be bound.
+    [Test]
+    public async Task TestReportsPreconditionOnPropertyOutsideType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+            public int {|#1:Count|} { get; set; }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on property 'Count', only on methods, constructors, properties and indexers"),
+            DiagnosticResult.CompilerError("CS0116").WithLocation(1)).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsPreconditionOnIndexerOutsideType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+            public int {|#1:this|}[int index] => index;
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on indexer 'this', only on methods, constructors, properties and indexers"),
+            DiagnosticResult.CompilerError("CS0116").WithLocation(1)).ConfigureAwait(false);
     }
 
     // A tag with a prefix is not a contract tag, even if its local name is the name of one.
     [Test]
-    public async Task TestIgnoresPrefixedTagOnProperty()
+    public async Task TestIgnoresPrefixedTagOnField()
     {
         const string Source = """
             namespace Sample;
@@ -186,7 +250,7 @@ internal sealed class ContractTagNotSupportedTests
             public class Records
             {
                 /// <x:precondition condition="true" cref="System.ArgumentException">The arguments are valid.</x:precondition>
-                public int Count { get; set; }
+                public int Count;
             }
             """;
 
@@ -210,7 +274,7 @@ internal sealed class ContractTagNotSupportedTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on enum member 'First', only on methods")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'precondition' is not supported on enum member 'First', only on methods, constructors, properties and indexers")).ConfigureAwait(false);
     }
 
     [Test]

@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;nothrow&gt;</c> tags (CSV2000 to CSV2010).
+/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;nothrow&gt;</c> tags, and in the <c>accessor</c> attribute of these tags and of <c>&lt;exception&gt;</c> tags (CSV2000 to CSV2011).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
@@ -28,6 +28,7 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
         Descriptors.MalformedNoThrow,
         Descriptors.DuplicateNoThrow,
         Descriptors.NoThrowWithExceptionTags,
+        Descriptors.InvalidAccessor,
     ];
 
     /// <inheritdoc/>
@@ -67,22 +68,37 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeMember(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, bool isCSharpV, List<ContractCondition> conditionList)
     {
         List<ContractTag> TagList = [.. GetContractTags(member)];
+        List<DocumentationTag> ExceptionTagList = [.. DocumentationTag.GetTags(member).Where(tag => tag.LocalName == ExceptionTag.TagName)];
 
-        if (member is not MethodDeclarationSyntax Method)
+        if (DocumentedMember.Create(member, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
         {
             foreach (ContractTag Tag in TagList)
                 ReportNotSupported(context, member, Tag);
 
+            foreach (DocumentationTag Tag in ExceptionTagList)
+                AnalyzeAccessorOnUnsupportedMember(context, member, Tag);
+
             return;
         }
 
-        foreach (ContractTag Tag in TagList)
-            AnalyzeMethodTag(context, Method, Tag, isCSharpV, conditionList);
+        List<CoveredTag> NoThrowList = [];
 
-        AnalyzeNoThrowTags(context, Method, TagList);
+        foreach (ContractTag Tag in TagList)
+        {
+            ImmutableArray<CodeMember> CoveredList = GetCoveredMembers(context, member, Documented, Tag.Tag);
+
+            if (Tag.Kind == ContractTagKind.NoThrow)
+                NoThrowList.Add(new CoveredTag(Tag, CoveredList));
+
+            AnalyzeTag(context, Tag, CoveredList, isCSharpV, conditionList);
+        }
+
+        List<ImmutableArray<CodeMember>> ExceptionCoverageList = [.. ExceptionTagList.Select(tag => GetCoveredMembers(context, member, Documented, tag))];
+
+        AnalyzeNoThrowTags(context, Documented, NoThrowList, ExceptionCoverageList);
     }
 
-    private static void AnalyzeMethodTag(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, ContractTag tag, bool isCSharpV, List<ContractCondition> conditionList)
+    private static void AnalyzeTag(SemanticModelAnalysisContext context, ContractTag tag, ImmutableArray<CodeMember> coveredList, bool isCSharpV, List<ContractCondition> conditionList)
     {
         if (tag.Kind == ContractTagKind.NoThrow)
         {
@@ -96,10 +112,10 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
             return;
 
         if (tag.Kind == ContractTagKind.Precondition)
-            AnalyzeExceptionType(context, method, tag);
+            AnalyzeExceptionType(context, tag, coveredList);
 
         if (isCSharpV)
-            AddCondition(context, method, tag, conditionList);
+            AddConditions(context, tag, coveredList, conditionList);
     }
 
     private static IEnumerable<ContractTag> GetContractTags(MemberDeclarationSyntax member)

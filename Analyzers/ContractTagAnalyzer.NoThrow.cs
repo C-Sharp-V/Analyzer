@@ -1,6 +1,7 @@
 namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,15 +14,11 @@ public sealed partial class ContractTagAnalyzer
 {
     private static void AnalyzeNoThrowTag(SemanticModelAnalysisContext context, ContractTag tag)
     {
-        if (tag.Attributes.Count > 0)
-        {
-            XmlAttributeSyntax Attribute = tag.Attributes[0];
+        // The accessor attribute is allowed whatever the member and the value: CSV2011 checks them.
+        if (tag.Attributes.FirstOrDefault(attribute => !IsAccessorAttribute(attribute)) is XmlAttributeSyntax Attribute)
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.MalformedNoThrow, Attribute.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedUnknownAttribute), Attribute.Name.ToString())));
-        }
         else if (HasContent(tag.Content))
-        {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.MalformedNoThrow, tag.Name.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedNotEmpty))));
-        }
     }
 
     // Comments and processing instructions are neither child elements nor text, and are not content.
@@ -38,19 +35,39 @@ public sealed partial class ContractTagAnalyzer
     private static bool IsWhitespace(SyntaxTokenList tokenList)
         => tokenList.All(token => string.IsNullOrWhiteSpace(token.ValueText));
 
-    private static void AnalyzeNoThrowTags(SemanticModelAnalysisContext context, MethodDeclarationSyntax method, List<ContractTag> tagList)
+    // The tags are considered per code member, and a tag is reported once, naming the first code member, the get accessor before the set or init accessor.
+    private static void AnalyzeNoThrowTags(SemanticModelAnalysisContext context, DocumentedMember documented, List<CoveredTag> noThrowList, List<ImmutableArray<CodeMember>> exceptionCoverageList)
     {
-        List<ContractTag> NoThrowList = [.. tagList.Where(tag => tag.Kind == ContractTagKind.NoThrow)];
+        Dictionary<ContractTag, CodeMember> ConflictTable = [];
+        Dictionary<ContractTag, CodeMember> DuplicateTable = [];
 
-        if (NoThrowList.Count == 0)
-            return;
+        foreach (CodeMember Member in documented.Members)
+        {
+            List<ContractTag> CoveringList = [.. noThrowList.Where(item => item.Members.Contains(Member)).Select(item => item.Tag)];
 
-        string MethodName = method.Identifier.ValueText;
+            if (CoveringList.Count == 0)
+                continue;
 
-        if (DocumentationTag.HasTag(method, ExceptionTag.TagName))
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.NoThrowWithExceptionTags, NoThrowList[0].Name.GetLocation(), MethodName));
+            if (exceptionCoverageList.Any(coverage => coverage.Contains(Member)))
+                AddFirst(ConflictTable, CoveringList[0], Member);
 
-        foreach (ContractTag Duplicate in NoThrowList.Skip(1))
-            context.ReportDiagnostic(Diagnostic.Create(Descriptors.DuplicateNoThrow, Duplicate.Name.GetLocation(), MethodName));
+            foreach (ContractTag Duplicate in CoveringList.Skip(1))
+                AddFirst(DuplicateTable, Duplicate, Member);
+        }
+
+        foreach (CoveredTag Item in noThrowList)
+        {
+            if (ConflictTable.TryGetValue(Item.Tag, out CodeMember? Conflict))
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.NoThrowWithExceptionTags, Item.Tag.Name.GetLocation(), Conflict.LowercaseKind, Conflict.Name));
+
+            if (DuplicateTable.TryGetValue(Item.Tag, out CodeMember? Duplicate))
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.DuplicateNoThrow, Item.Tag.Name.GetLocation(), Duplicate.CapitalizedKind, Duplicate.Name));
+        }
+    }
+
+    private static void AddFirst(Dictionary<ContractTag, CodeMember> table, ContractTag tag, CodeMember member)
+    {
+        if (!table.ContainsKey(tag))
+            table.Add(tag, member);
     }
 }

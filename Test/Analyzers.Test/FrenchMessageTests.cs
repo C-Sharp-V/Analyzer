@@ -76,19 +76,38 @@ internal sealed class FrenchMessageTests
         await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic("CSV1005", 0, "La méthode 'Read' est déclarée ne pas lever d'exception, mais peut lever l'exception 'IOException'")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic("CSV1005", 0, "La méthode 'Read' a une balise 'nothrow', mais peut lever l'exception 'IOException'")).ConfigureAwait(false);
     }
 
     [Test]
-    public async Task TestPreconditionOnConstructor()
+    public async Task TestNoThrowViolationInGetter()
     {
         const string Source = """
             namespace Sample;
 
             public class RecordList
             {
-                /// <{|#0:precondition|} condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition>
-                public RecordList(int count)
+                /// <nothrow accessor="get"/>
+                public int this[int index] => {|#0:throw new System.InvalidOperationException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV1005", 0, "L'accesseur get de l'indexeur 'this[int]' a une balise 'nothrow', mais peut lever l'exception 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestPreconditionOnStaticConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <{|#0:precondition|} condition="true" cref="System.ArgumentException">The arguments are valid.</precondition>
+                static RecordList()
                 {
                 }
             }
@@ -97,7 +116,94 @@ internal sealed class FrenchMessageTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: false,
-            AnalyzerVerifier.Diagnostic("CSV2000", 0, "La balise 'precondition' n'est pas prise en charge sur le constructeur 'RecordList' mais uniquement sur les méthodes")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic("CSV2000", 0, "La balise 'precondition' n'est pas prise en charge sur le constructeur statique 'RecordList' mais uniquement sur les méthodes, les constructeurs, les propriétés et les indexeurs")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestLessAccessibleExceptionTypeInSetter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            internal sealed class InvalidCountException : System.ArgumentException
+            {
+            }
+
+            public class RecordList
+            {
+                /// <precondition condition="value >= 0" {|#0:cref="InvalidCountException"|} accessor="set">The count must not be negative.</precondition>
+                public int Count { get; set; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2003", 0, "Le type d'exception 'InvalidCountException' de la précondition est moins accessible que l'accesseur set de la propriété 'Count'")).ConfigureAwait(false);
+    }
+
+    [TestCase("public void Read() { }", "get", "L'attribut 'accessor' n'est pas valide sur la méthode 'Read' mais uniquement sur les propriétés et les indexeurs")]
+    [TestCase("public int Count { get; set; }", "Get", "L'attribut 'accessor' a la valeur 'Get', qui n'est ni 'get' ni 'set'")]
+    [TestCase("public int Count { set { } }", "get", "La propriété 'Count' n'a pas d'accesseur 'get'")]
+    [TestCase("public int this[int index] => index;", "set", "L'indexeur 'this[int]' n'a pas d'accesseur 'set' ou 'init'")]
+    public async Task TestInvalidAccessor(string member, string accessor, string expected)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <nothrow {|#0:accessor="{{accessor}}"|}/>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2011", 0, expected)).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestDuplicateNoThrowInInitAccessor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <nothrow/>
+                /// <{|#0:nothrow|} accessor="set"/>
+                public int Count { get; init; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2009", 0, "L'accesseur init de la propriété 'Count' a plus d'une balise 'nothrow'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestNoThrowWithExceptionTagsInConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class RecordList
+            {
+                /// <exception cref="System.IO.IOException">The file cannot be read.</exception>
+                /// <{|#0:nothrow|}/>
+                public RecordList()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2010", 0, "La balise 'nothrow' n'est pas valide dans le constructeur 'RecordList', qui documente des exceptions")).ConfigureAwait(false);
     }
 
     [Test]

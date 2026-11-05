@@ -37,7 +37,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "An <exception> tag of a method documents ArgumentException or a type that derives from it. A requirement on the arguments is better stated by a <precondition> tag, whose condition a client can check before the call.",
+        description: "An <exception> tag of a method, a constructor, a property or an indexer documents ArgumentException or a type that derives from it. A requirement on the arguments is better stated by a <precondition> tag, whose condition a client can check before the call.",
         helpLinkUri: $"{HelpLinkBase}CSV1000.md");
 
     /// <summary>
@@ -103,11 +103,11 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A method with a <nothrow> tag and no <exception> tag contains a throw statement or expression for an exception that can escape it. The exceptions of preconditions, ArgumentException and its derived types, are not reported.",
+        description: "A method, a constructor or an accessor covered by a <nothrow> tag and by no <exception> tag contains a throw statement or expression for an exception that can escape it. The exceptions of preconditions, ArgumentException and its derived types, are not reported.",
         helpLinkUri: $"{HelpLinkBase}CSV1005.md");
 
     /// <summary>
-    /// The descriptor of CSV2000, a contract tag on a member other than a method.
+    /// The descriptor of CSV2000, a contract tag on a member other than a method, an instance constructor, a property or an indexer.
     /// </summary>
     public static readonly DiagnosticDescriptor ContractTagNotSupported = new(
         "CSV2000",
@@ -116,7 +116,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A <precondition> or <postcondition> tag documents something other than a method, such as a constructor, an operator, a property or a type. Contract tags are supported on methods only.",
+        description: "A <precondition>, <postcondition> or <nothrow> tag documents something other than a method, an instance constructor, a property or an indexer, such as a static constructor, an operator, a field or a type without a primary constructor.",
         helpLinkUri: $"{HelpLinkBase}CSV2000.md");
 
     /// <summary>
@@ -129,7 +129,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A <precondition> tag is missing the condition or cref attribute, or has an attribute that is not allowed.",
+        description: "A <precondition> tag is missing the condition or cref attribute, or has an attribute other than condition, cref and accessor.",
         helpLinkUri: $"{HelpLinkBase}CSV2001.md");
 
     /// <summary>
@@ -155,7 +155,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The cref attribute of a <precondition> tag resolves to a type that is not ArgumentException or a type that derives from it, or to a type that is less accessible than the method.",
+        description: "The cref attribute of a <precondition> tag resolves to a type that is not ArgumentException or a type that derives from it, or to a type that is less accessible than the method, the constructor or an accessor the tag applies to.",
         helpLinkUri: $"{HelpLinkBase}CSV2003.md");
 
     /// <summary>
@@ -168,7 +168,7 @@ internal static class Descriptors
         ContractsCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The condition attribute of a <precondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method can evaluate before the call.",
+        description: "The condition attribute of a <precondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method, the constructor or the accessor can evaluate before the call.",
         helpLinkUri: $"{HelpLinkBase}CSV2004.md");
 
     /// <summary>
@@ -181,7 +181,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A <postcondition> tag is missing the condition attribute, or has an attribute that is not allowed.",
+        description: "A <postcondition> tag is missing the condition attribute, or has an attribute other than condition and accessor.",
         helpLinkUri: $"{HelpLinkBase}CSV2005.md");
 
     /// <summary>
@@ -194,7 +194,7 @@ internal static class Descriptors
         ContractsCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The condition attribute of a <postcondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method can evaluate after the call, where result is the return value.",
+        description: "The condition attribute of a <postcondition> tag is not a valid condition: an expression without side effects, convertible to bool, that any client of the method, the constructor or the accessor can evaluate after the call, where result is the return value.",
         helpLinkUri: $"{HelpLinkBase}CSV2006.md");
 
     /// <summary>
@@ -220,7 +220,7 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A <nothrow> tag has an attribute or content. The tag has no attribute, and no content other than whitespace.",
+        description: "A <nothrow> tag has an attribute other than accessor, or content. The tag has no content other than whitespace.",
         helpLinkUri: $"{HelpLinkBase}CSV2008.md");
 
     /// <summary>
@@ -233,11 +233,11 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A method has more than one <nothrow> tag. Each tag after the first one is reported.",
+        description: "A method, a constructor or an accessor is covered by more than one <nothrow> tag. Each tag after the first one is reported.",
         helpLinkUri: $"{HelpLinkBase}CSV2009.md");
 
     /// <summary>
-    /// The descriptor of CSV2010, a <c>&lt;nothrow&gt;</c> tag in a method that has <c>&lt;exception&gt;</c> tags.
+    /// The descriptor of CSV2010, a <c>&lt;nothrow&gt;</c> tag that covers a code member also covered by <c>&lt;exception&gt;</c> tags.
     /// </summary>
     public static readonly DiagnosticDescriptor NoThrowWithExceptionTags = new(
         "CSV2010",
@@ -246,6 +246,19 @@ internal static class Descriptors
         DocumentationCategory,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A method has both a <nothrow> tag and <exception> tags. A method declared not to throw cannot throw the exceptions that <exception> tags document, and the exceptions of its preconditions are documented by <precondition> tags.",
+        description: "A method, a constructor or an accessor is covered by both a <nothrow> tag and <exception> tags. Code declared not to throw cannot throw the exceptions that <exception> tags document, and the exceptions of its preconditions are documented by <precondition> tags.",
         helpLinkUri: $"{HelpLinkBase}CSV2010.md");
+
+    /// <summary>
+    /// The descriptor of CSV2011, an invalid <c>accessor</c> attribute.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InvalidAccessor = new(
+        "CSV2011",
+        LocalizedText.Create(nameof(Resources.CSV2011Title)),
+        LocalizedText.Create(nameof(Resources.CSV2011Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The accessor attribute of a <precondition>, <postcondition>, <nothrow> or <exception> tag is on a member other than a property or an indexer, has a value other than get or set, or names an accessor that the property or the indexer does not have.",
+        helpLinkUri: $"{HelpLinkBase}CSV2011.md");
 }

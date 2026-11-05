@@ -380,9 +380,8 @@ internal sealed class NoThrowViolationTests
         await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
-    // The nothrow tag applies to methods only, and is reported by CSV2000 on a constructor.
     [Test]
-    public async Task TestIgnoresConstructor()
+    public async Task TestReportsThrowInConstructor()
     {
         const string Source = """
             namespace Sample;
@@ -393,8 +392,239 @@ internal sealed class NoThrowViolationTests
                 public Checker(bool isValid)
                 {
                     if (!isValid)
-                        throw new System.InvalidOperationException();
+                        {|#0:throw new System.InvalidOperationException();|}
                 }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Checker' is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    // The code of a constructor includes the initializers of the instance fields and properties it runs.
+    [Test]
+    public async Task TestReportsThrowInInitializerOfConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                private readonly string Name = System.Environment.GetEnvironmentVariable("NAME") ?? {|#0:throw new System.InvalidOperationException()|};
+
+                /// <nothrow/>
+                public Checker()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Checker' is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsThrowInPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <nothrow/>
+            public class Checker(string name)
+            {
+                /// <summary>Gets the name.</summary>
+                public string Name { get; } = name ?? {|#0:throw new System.InvalidOperationException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Checker' is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresTypeWithoutPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <nothrow/>
+            public class Checker
+            {
+                /// <summary>Gets the name.</summary>
+                public string Name { get; } = System.Environment.GetEnvironmentVariable("NAME") ?? throw new System.InvalidOperationException();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("public int Count => {|#0:throw new System.InvalidOperationException()|};", "Getter of property 'Count'")]
+    [TestCase("public int Count { get => {|#0:throw new System.InvalidOperationException()|}; }", "Getter of property 'Count'")]
+    [TestCase("public int Count { get { {|#0:throw new System.InvalidOperationException();|} } }", "Getter of property 'Count'")]
+    [TestCase("public int Count { set => {|#0:throw new System.InvalidOperationException()|}; }", "Setter of property 'Count'")]
+    [TestCase("public int Count { init => {|#0:throw new System.InvalidOperationException()|}; }", "Init accessor of property 'Count'")]
+    [TestCase("public int this[string key] => {|#0:throw new System.InvalidOperationException()|};", "Getter of indexer 'this[string]'")]
+    [TestCase("public int this[int row, int column] { set => {|#0:throw new System.InvalidOperationException()|}; }", "Setter of indexer 'this[int, int]'")]
+    [TestCase("public int this[string key] { get => 0; init => {|#0:throw new System.InvalidOperationException()|}; }", "Init accessor of indexer 'this[string]'")]
+    public async Task TestReportsThrowInAccessor(string member, string name)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow/>
+                {{member}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"{name} is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsOnlyAccessorDeclaredNotToThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow accessor="set"/>
+                public int Count
+                {
+                    get => throw new System.InvalidOperationException();
+                    set => {|#0:throw new System.NotSupportedException()|};
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Setter of property 'Count' is declared not to throw, but may throw 'NotSupportedException'")).ConfigureAwait(false);
+    }
+
+    // An accessor covered by an <exception> tag is reported by CSV2010 instead.
+    [Test]
+    public async Task TestIgnoresAccessorWithExceptionTag()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <exception cref="System.InvalidOperationException" accessor="get">The checker is closed.</exception>
+                /// <nothrow/>
+                public int Count
+                {
+                    get => throw new System.InvalidOperationException();
+                    set => {|#0:throw new System.NotSupportedException()|};
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Setter of property 'Count' is declared not to throw, but may throw 'NotSupportedException'")).ConfigureAwait(false);
+    }
+
+    // A tag whose accessor attribute is reported by CSV2011 covers no accessor.
+    [TestCase("Get")]
+    [TestCase("set")]
+    public async Task TestIgnoresTagWithInvalidAccessor(string accessor)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow accessor="{{accessor}}"/>
+                public int Count => throw new System.InvalidOperationException();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // On a method, the accessor attribute is reported by CSV2011 and ignored.
+    [Test]
+    public async Task TestReportsMethodWithAccessorAttribute()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checker
+            {
+                /// <nothrow accessor="get"/>
+                public static void Check() => {|#0:throw new System.InvalidOperationException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    // The initializer of a property runs in the constructors, and an auto-implemented accessor has no code.
+    [Test]
+    public async Task TestIgnoresInitializerOfAutoProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow/>
+                public string Name { get; set; } = System.Environment.GetEnvironmentVariable("NAME") ?? throw new System.InvalidOperationException();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The documentation of a partial property is on its definition, and the code in its implementation.
+    [Test]
+    public async Task TestReportsThrowInPartialProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public partial class Checker
+            {
+                /// <nothrow/>
+                public partial int Count { get; }
+
+                public partial int Count => {|#0:throw new System.InvalidOperationException()|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<NoThrowViolationAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Getter of property 'Count' is declared not to throw, but may throw 'InvalidOperationException'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresStaticConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Checker
+            {
+                /// <nothrow/>
+                static Checker() => throw new System.InvalidOperationException();
             }
             """;
 

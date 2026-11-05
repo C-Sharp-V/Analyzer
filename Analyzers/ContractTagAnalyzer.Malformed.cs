@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports malformed contract tags (CSV2001 and CSV2005).
+/// Reports malformed <c>&lt;precondition&gt;</c> and <c>&lt;postcondition&gt;</c> tags (CSV2001 and CSV2005).
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
@@ -17,7 +17,8 @@ public sealed partial class ContractTagAnalyzer
 
         foreach (XmlAttributeSyntax Attribute in tag.Attributes)
         {
-            if (Attribute.Name.Prefix is null && Array.IndexOf(RequiredNameList, Attribute.Name.LocalName.ValueText) >= 0)
+            // The accessor attribute is allowed whatever the member and the value: CSV2011 checks them.
+            if (IsAccessorAttribute(Attribute) || (Attribute.Name.Prefix is null && Array.IndexOf(RequiredNameList, Attribute.Name.LocalName.ValueText) >= 0))
                 continue;
 
             context.ReportDiagnostic(Diagnostic.Create(Descriptor, Attribute.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedUnknownAttribute), Attribute.Name.ToString())));
@@ -35,4 +36,7 @@ public sealed partial class ContractTagAnalyzer
 
         return false;
     }
+
+    private static bool IsAccessorAttribute(XmlAttributeSyntax attribute)
+        => attribute.Name.Prefix is null && attribute.Name.LocalName.ValueText == DocumentedMember.AccessorAttributeName;
 }

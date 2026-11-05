@@ -60,6 +60,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV2008](#csv2008-malformed-nothrow) | Documentation | Warning | No | All | [CSV2008.md](CSV2008.md)
 [CSV2009](#csv2009-duplicate-nothrow) | Documentation | Warning | No | All | [CSV2009.md](CSV2009.md)
 [CSV2010](#csv2010-nothrow-with-exception-tags) | Documentation | Warning | No | All | [CSV2010.md](CSV2010.md)
+[CSV2011](#csv2011-invalid-accessor) | Documentation | Warning | No | All | [CSV2011.md](CSV2011.md)
 [CSV2100](#csv2100-contract-tags-out-of-order) | Style | Info | Yes | All | [CSV2100.md](CSV2100.md)
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
@@ -70,27 +71,35 @@ The titles and messages of the diagnostics, and the title of the code fix, are r
 
 ## Data Model
 
-All classes representing objects manipulated by the analyzer are imported from the data model package, specified in [this document][data-model-spec]. The analyzer requires version 2.1.0 or later, the first one that targets `netstandard2.0`, and bundles it as described in the [Architecture](#architecture) section.
+All classes representing objects manipulated by the analyzer are imported from the data model package, specified in [this document][data-model-spec]. The analyzer requires version 3.0.0 or later, the first one with property contracts, and bundles it as described in the [Architecture](#architecture) section.
 
 ## New Tags
 
 This section describes the new documentation tags that the analyzer supports. In practice the Roslyn compiler tolerates tags it doesn't know about, but the analyzer requires a precise definition.
 
-The `<precondition>`, `<postcondition>` and `<nothrow>` tags, called contract tags, apply to methods only. Constructors, finalizers, operators, conversion operators, and the accessors of properties, indexers and events are excluded. This may change in a future version. A tag on any other member, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member).
+The `<precondition>`, `<postcondition>` and `<nothrow>` tags, called contract tags, apply to methods, instance constructors, properties and indexers. Static constructors, finalizers, operators, conversion operators, events and fields are excluded. A tag on any of these members, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member). The exception is a type that has a primary constructor: its documentation comment is the documentation of the primary constructor, as stated in the [Standard Diagnostics](#standard-diagnostics) section, so its contract tags apply to the primary constructor.
+
+The contract tags of a property or an indexer apply to its accessors, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. In this specification, the *code member* of a contract tag is the member whose contract it states: the method, the constructor, or each accessor the tag applies to.
 
 ### The `<precondition>` Tag
 
-This tag provides a way to document the preconditions a method requires.
+This tag provides a way to document the preconditions a method, a constructor or an accessor requires.
 
 Syntax:
 
 `<precondition condition="expr" cref="type">description</precondition>`
 
+or, on a property or an indexer:
+
+`<precondition condition="expr" cref="type" accessor="get|set">description</precondition>`
+
 where
 
 `condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. This attribute is required.
 
-`cref="type"` is the type of the exception, written as in the `cref` attribute of an `<exception>` tag. The compiler resolves it like any `cref` attribute: the type arguments of a generic type can be written with braces, as in `InvalidValueException{T}`, or with escaped angle brackets, as in `InvalidValueException&lt;T&gt;`. The compiler reports a value it cannot parse (CS1584) or resolve (CS1574), and writes the resolved name in the documentation file, as in `cref="T:System.ArgumentException"`, or the value prefixed with `!:` if it cannot be resolved. The value must resolve to a type ([CSV2002](#csv2002-exception-is-not-a-type)), which must be `ArgumentException` or a type derived from it, and must be at least as accessible as the method ([CSV2003](#csv2003-invalid-exception-type)). This attribute is required.
+`cref="type"` is the type of the exception, written as in the `cref` attribute of an `<exception>` tag. The compiler resolves it like any `cref` attribute: the type arguments of a generic type can be written with braces, as in `InvalidValueException{T}`, or with escaped angle brackets, as in `InvalidValueException&lt;T&gt;`. The compiler reports a value it cannot parse (CS1584) or resolve (CS1574), and writes the resolved name in the documentation file, as in `cref="T:System.ArgumentException"`, or the value prefixed with `!:` if it cannot be resolved. The value must resolve to a type ([CSV2002](#csv2002-exception-is-not-a-type)), which must be `ArgumentException` or a type derived from it, and must be at least as accessible as the code member ([CSV2003](#csv2003-invalid-exception-type)). This attribute is required.
+
+`accessor="get|set"` selects the accessor of a property or an indexer the precondition applies to, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. This attribute is optional.
 
 `description` is a description of the precondition and is optional.
 
@@ -111,15 +120,21 @@ public class DataBaseOperations
 
 ### The `<postcondition>` Tag
 
-This tag provides a way to document the postconditions a method ensures.
+This tag provides a way to document the postconditions a method, a constructor or an accessor ensures.
 
 Syntax:
 
 `<postcondition condition="expr">description</postcondition>`
 
+or, on a property or an indexer:
+
+`<postcondition condition="expr" accessor="get|set">description</postcondition>`
+
 where
 
-`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. Note that as described in that section, the name `result` represents the return value of the method. This attribute is required.
+`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. Note that as described in that section, the name `result` represents the return value of the method or of the `get` accessor. A constructor, and a `set` or `init` accessor, have no return value. This attribute is required.
+
+`accessor="get|set"` selects the accessor of a property or an indexer the postcondition applies to, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. This attribute is optional.
 
 `description` is a description of the postcondition and is optional.
 
@@ -142,15 +157,21 @@ public class MoreMath
 
 ### The `<nothrow>` Tag
 
-This tag declares that a method throws no exception other than those of its preconditions. It sets the `NoThrow` member of the method contract, as specified in the [Data Model][data-model-spec].
+This tag declares that a method, a constructor or an accessor throws no exception other than those of its preconditions. It sets the `NoThrow` member of the contract of the code member, as specified in the [Data Model][data-model-spec].
 
 Syntax:
 
 `<nothrow/>`
 
-The tag has no attribute and no content ([CSV2008](#csv2008-malformed-nothrow)). A method has at most one `<nothrow>` tag ([CSV2009](#csv2009-duplicate-nothrow)), and a method with a `<nothrow>` tag has no `<exception>` tag ([CSV2010](#csv2010-nothrow-with-exception-tags)): the exceptions of its preconditions are documented by `<precondition>` tags.
+or, on a property or an indexer:
 
-The exceptions that a method can throw in any circumstances are out of scope: `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types. `NullReferenceException` is not out of scope: a method that can throw it, explicitly or by dereferencing a null reference, for example because an argument is not checked by a precondition, must not have a `<nothrow>` tag.
+`<nothrow accessor="get|set"/>`
+
+The tag has no content, and no attribute other than `accessor` ([CSV2008](#csv2008-malformed-nothrow)), which selects the accessor of a property or an indexer the tag applies to, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. A code member is covered by at most one `<nothrow>` tag ([CSV2009](#csv2009-duplicate-nothrow)), and a code member covered by a `<nothrow>` tag is covered by no `<exception>` tag ([CSV2010](#csv2010-nothrow-with-exception-tags)): the exceptions of its preconditions are documented by `<precondition>` tags.
+
+The code of a constructor includes the code that runs as part of it, as defined in the [Standard Diagnostics](#standard-diagnostics) section: a constructor declared not to throw also declares that its constructor initializer and the initializers of the instance fields and properties it runs do not throw.
+
+The exceptions that a code member can throw in any circumstances are out of scope: `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types. `NullReferenceException` is not out of scope: a code member that can throw it, explicitly or by dereferencing a null reference, for example because an argument is not checked by a precondition, must not be covered by a `<nothrow>` tag.
 
 Example:
 
@@ -168,6 +189,56 @@ public class MoreMath
     }
 }
 ```
+
+### Contract Tags On Properties And Indexers
+
+An accessor cannot have its own documentation comment (CS1587): the contract tags of the accessors of a property or an indexer are in the documentation comment of the property or the indexer. The `accessor` attribute selects the accessor a tag applies to.
+
+Syntax:
+
+`accessor="get"` or `accessor="set"`
+
+The attribute is optional on the `<precondition>`, `<postcondition>`, `<nothrow>` and `<exception>` tags of a property or an indexer:
++ With the value `get`, the tag applies to the `get` accessor.
++ With the value `set`, the tag applies to the `set` or `init` accessor. An `init` accessor is treated like a `set` accessor: a precondition on `value` must be met wherever the property is assigned, in an object initializer or in a `with` expression.
++ Without the attribute, the tag applies to every accessor of the property or the indexer.
+
+The value is compared case-sensitively. The attribute is valid only in the documentation of a property or an indexer, its value is `get` or `set`, and it names an accessor that the property or the indexer has ([CSV2011](#csv2011-invalid-accessor)).
+
+The condition of a tag is not examined to choose the accessors it applies to. A condition that applies to several accessors must be valid for each of them, as described in the [Condition Validity](#condition-validity) section. For example, a precondition that uses `value` and has no `accessor` attribute is invalid on a property that has a `get` accessor, since `value` does not exist in the `get` accessor.
+
+The `<nothrow>` and `<exception>` tags are considered per accessor: each accessor is covered by at most one `<nothrow>` tag ([CSV2009](#csv2009-duplicate-nothrow)), and an accessor covered by a `<nothrow>` tag is covered by no `<exception>` tag ([CSV2010](#csv2010-nothrow-with-exception-tags)). For example, `<nothrow accessor="get"/>` and `<exception accessor="set" cref="…">` are valid together, but `<nothrow/>` and `<exception accessor="set" cref="…">` are not, since the `<nothrow>` tag also applies to the `set` accessor.
+
+The `accessor` attribute of an `<exception>` tag is a C#V extension. The compiler ignores it, like any attribute of a documentation tag it does not know.
+
+Example:
+
+```cs
+public class RecordTable
+{
+    /// <summary>Gets or sets the record with the given key.</summary>
+    /// <precondition condition="key is not null" cref="ArgumentNullException">
+    /// The key is required.
+    /// </precondition>
+    /// <precondition condition="value is not null" cref="ArgumentNullException" accessor="set">
+    /// The record is required.
+    /// </precondition>
+    /// <exception cref="KeyNotFoundException" accessor="get">
+    /// No record has the given key.
+    /// </exception>
+    /// <nothrow accessor="set"/>
+    /// <postcondition condition="result is not null" accessor="get">
+    /// The record is never null.
+    /// </postcondition>
+    public Record this[string key]
+    {
+        get { ... }
+        set { ... }
+    }
+}
+```
+
+A precondition of the primary constructor of a positional record is not checked by a `with` expression, which calls the `init` accessors of the properties of the record and bypasses the constructor. A precondition that must also be met in a `with` expression is written on a property declared explicitly, with `accessor="set"` or no `accessor` attribute.
 
 ## Recognizing The C#V Compiler
 
@@ -192,7 +263,7 @@ The table in the [Architecture](#architecture) section states which compilers ea
 
 These diagnostics are reported for regular C# code without considering C#V extensions, and are suitable for any C# program. Some of them run only with the C#V compiler, as stated in the table of the [Architecture](#architecture) section, but they don't make use of C#V extensions.
 
-In [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), a method is a method that supports contract tags, as stated in the [New Tags](#new-tags) section. In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`.
+In [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), a method is a code member, as defined in the [New Tags](#new-tags) section: a method, an instance constructor, or an accessor of a property or an indexer. In [CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a method is a method or an instance constructor. Static constructors are excluded, since an exception thrown by a static constructor reaches callers as a `TypeInitializationException`. The accessors of properties and indexers are not examined by these two diagnostics yet: they will be in a future version, as described in [Exceptions Of Accessors](#exceptions-of-accessors).
 
 The code of a constructor includes the code that runs as part of it:
 + The constructor initializer, `: base(…)` or `: this(…)`.
@@ -200,17 +271,17 @@ The code of a constructor includes the code that runs as part of it:
 
 Primary constructors are in scope. The code of a primary constructor is the call to the base type constructor in the base list, `: Base(…)`, and the initializers of the instance fields and properties of the type. Its documentation is the documentation comment of the type: the `<exception>` tags of the type document the primary constructor. A type without a primary constructor has no code that its `<exception>` tags could document, so [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) reports each of them.
 
-In the messages of these two diagnostics, the code is named after its kind and name: `Method 'Read'` for a method, `Constructor 'Reader'` for a constructor, including a primary constructor, and, for the `<exception>` tags of a type without a primary constructor, the kind of the type followed by its name, such as `Class 'Reader'`.
+In the messages of the diagnostics of this section, the code is named after its kind and name: `Method 'Read'` for a method, `Constructor 'Reader'` for a constructor, including a primary constructor, and, for the `<exception>` tags of a type without a primary constructor, the kind of the type followed by its name, such as `Class 'Reader'`. An accessor is named after its kind and the property or the indexer: `Getter of property 'Count'`, `Setter of property 'Count'`, `Init accessor of property 'Name'`, or `Getter of indexer 'this[string]'`, where an indexer is named `this` followed by the types of its parameters. The same names are used in lowercase, such as `method 'Read'` or `getter of property 'Count'`, when they do not begin the message.
 
 ### CSV1000: `Tag <exception> is obsolete`
 
-This diagnostic is reported for any `<exception>` tag of a method for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as constructors, since `<precondition>` is supported on methods only. It is reported on the `cref` attribute.
+This diagnostic is reported for any `<exception>` tag of a member that supports contract tags, as stated in the [New Tags](#new-tags) section, for which the `cref` attribute value resolves to `ArgumentException` or a type that derives from it. It is not reported on other members, such as operators or static constructors, or on a type without a primary constructor, since `<precondition>` is not supported on them. It is reported on the `cref` attribute.
 
 ```cs
 /// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
 ```
 
-A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute and its value are kept, and so is the description. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
+A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute and its value are kept, and so are the `accessor` attribute, if any, and the description. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
 
 ```cs
 /// <precondition condition="" cref="System.ArgumentNullException">x must not be null.</precondition>
@@ -249,9 +320,9 @@ public static string Read(string path)
 }
 ```
 
-Exceptions `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, are ignored. They are not checked to see if documented, thrown, or caught. In methods, but not in constructors, `ArgumentException` and any exception that derives from it are ignored in the same way.
+Exceptions `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, are ignored. They are not checked to see if documented, thrown, or caught. `ArgumentException` and any exception that derives from it are ignored in the same way.
 
-The reason `ArgumentException` is ignored in methods is that presumably it will be converted at some point to a precondition, under [CSV1000](#csv1000-tag-exception-is-obsolete). Constructors do not support preconditions, so in constructors it is checked like any other exception. The purpose of [CSV1001](#csv1001-method-may-throw-undocumented-exception) is to handle other exceptions that may have been forgotten in the documentation.
+The reason `ArgumentException` is ignored is that presumably it will be converted at some point to a precondition, under [CSV1000](#csv1000-tag-exception-is-obsolete). The purpose of [CSV1001](#csv1001-method-may-throw-undocumented-exception) is to handle other exceptions that may have been forgotten in the documentation.
 
 The root type `Exception` is also ignored, but (obviously) its descendants are not. A `throw` of `Exception` itself is not checked, and `<exception cref="System.Exception">` does not document any exception. A `catch (Exception)` clause still catches all exceptions.
 
@@ -371,9 +442,9 @@ warning CSV1004: The C#V compiler checks contracts only if 'GenerateDocumentatio
 
 ### CSV1005: `Method declared not to throw may throw`
 
-This diagnostic applies to a method that has at least one `<nothrow>` tag, well-formed or not, and no `<exception>` tag. A method with both is reported by [CSV2010](#csv2010-nothrow-with-exception-tags) instead, and [CSV1001](#csv1001-method-may-throw-undocumented-exception) checks it as usual.
+This diagnostic applies to a method that is covered by at least one `<nothrow>` tag, well-formed or not, and by no `<exception>` tag. As stated in the introduction of this section, a method is a code member here: a method, an instance constructor, or an accessor of a property or an indexer. A method covered by both is reported by [CSV2010](#csv2010-nothrow-with-exception-tags) instead, and [CSV1001](#csv1001-method-may-throw-undocumented-exception) checks it as usual. A tag whose `accessor` attribute is reported by [CSV2011](#csv2011-invalid-accessor) covers no accessor.
 
-It looks for `throw` statements and `throw` expressions in the method, and only for them: calls and other elements that can throw are not considered. The `throw` statements and expressions examined, and the type of their exception, are those of [CSV1001](#csv1001-method-may-throw-undocumented-exception): those inside a lambda, an anonymous method or a local function, and those that are unreachable, are not considered. The exception must be able to escape the method, according to the [Exception Escape](#exception-escape) rules.
+It looks for `throw` statements and `throw` expressions in the method, and only for them. The code of a constructor includes its constructor initializer and the initializers it runs, as defined in the introduction of this section. The code of an accessor is its body or expression body: an auto-implemented accessor has no code, and the initializer of a property runs in the constructors, not in an accessor. Calls and other elements that can throw are not considered. The `throw` statements and expressions examined, and the type of their exception, are those of [CSV1001](#csv1001-method-may-throw-undocumented-exception): those inside a lambda, an anonymous method or a local function, and those that are unreachable, are not considered. The exception must be able to escape the method, according to the [Exception Escape](#exception-escape) rules.
 
 The following exceptions are ignored:
 + `OutOfMemoryException`, `StackOverflowException`, and any exception that derives from these types, which are out of scope as stated in [The `<nothrow>` Tag](#the-nothrow-tag) section.
@@ -397,24 +468,26 @@ public static string Read(string path)
 
 ## New Tags Diagnostics
 
-These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>`, `<postcondition>` and `<nothrow>`.
+These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>`, `<postcondition>` and `<nothrow>`, and the `accessor` attribute of these tags and of the `<exception>` tag.
+
+In their messages, a code member is named as in the [Standard Diagnostics](#standard-diagnostics) section, such as `method 'Read'` or `getter of property 'Count'`.
 
 When [CSV2004](#csv2004-invalid-condition-in-precondition) or [CSV2006](#csv2006-invalid-condition-in-postcondition) detects an error, there will be additional error messages (still unspecified) to help the user pinpoint the exact error. These messages, when specified and implemented, will be reported during the analysis as the condition text is parsed.
 
 ### CSV2000: `Contract tag not supported on this member`
 
-This diagnostic is reported in any `<precondition>`, `<postcondition>` or `<nothrow>` tag that documents something other than a method: a constructor, a finalizer, an operator, a conversion operator, a property, an indexer, an event, a field, a type, an extension block, or any other member. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `constructor`, `property` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`. An extension block has no name, and the message names it after the type of its receiver, such as `extension block 'string'`.
+This diagnostic is reported in any `<precondition>`, `<postcondition>` or `<nothrow>` tag that documents something other than a method, an instance constructor, a property or an indexer: a static constructor, a finalizer, an operator, a conversion operator, an event, a field, a type without a primary constructor, an extension block, or any other member. The documentation comment of a type with a primary constructor documents that constructor, and its tags are not reported. It is reported on the name of the tag in its start tag. The message names the kind of member in lowercase, such as `static constructor`, `operator` or `field`, or the kind of type, such as `class`, `struct`, `record`, `interface`, `enum` or `delegate`. An extension block has no name, and the message names it after the type of its receiver, such as `extension block 'string'`.
 
 When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
 
 ```cs
-/// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on constructor 'RecordList', only on methods
-public RecordList(int count)
+/// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException">The count must not be negative.</precondition> // CSV2000: Tag 'precondition' is not supported on field 'Count', only on methods, constructors, properties and indexers
+public static readonly int Count = 0;
 ```
 
 ### CSV2001: `Malformed precondition`
 
-This diagnostic is reported in any `<precondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The required attributes are `condition` and `cref`, and no other attribute is allowed.
+This diagnostic is reported in any `<precondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The required attributes are `condition` and `cref`, the `accessor` attribute is allowed, and no other attribute is allowed. The `accessor` attribute is allowed whatever the member and the value: [CSV2011](#csv2011-invalid-accessor) checks them.
 
 When this diagnostic is reported for a tag, [CSV2002](#csv2002-exception-is-not-a-type), [CSV2003](#csv2003-invalid-exception-type) and [CSV2004](#csv2004-invalid-condition-in-precondition) are not reported for that tag.
 
@@ -444,7 +517,7 @@ This diagnostic is reported in any `<precondition>` tag for which the `cref` att
 /// <precondition condition="x is not null" cref="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
 ```
 
-It is also reported when the type is less accessible than the method, taking the accessibility of containing types into account, since a client of the method could not see or catch the exception.
+It is also reported when the type is less accessible than the code member, taking the accessibility of containing types into account, since a client of the code member could not see or catch the exception. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer. When the tag applies to several accessors, it is checked against each of them, and reported once, naming the first accessor for which the check fails, the `get` accessor before the `set` or `init` accessor.
 
 ```cs
 internal class InvalidCountException : ArgumentException { ... }
@@ -464,7 +537,7 @@ This diagnostic is reported for any `<precondition>` tag for which the `conditio
 
 ### CSV2005: `Malformed postcondition`
 
-This diagnostic is reported in any `<postcondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The only required attribute is `condition`, and no other attribute is allowed.
+This diagnostic is reported in any `<postcondition>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The only required attribute is `condition`, the `accessor` attribute is allowed, as in [CSV2001](#csv2001-malformed-precondition), and no other attribute is allowed.
 
 When this diagnostic is reported for a tag, [CSV2006](#csv2006-invalid-condition-in-postcondition) is not reported for that tag.
 
@@ -493,8 +566,8 @@ This diagnostic is reported in any `<precondition>` or `<postcondition>` tag wit
 
 ### CSV2008: `Malformed nothrow`
 
-This diagnostic is reported in any `<nothrow>` tag that is malformed. A `<nothrow>` tag has no attribute and no content. Only the first problem found in a tag is reported:
-+ The first attribute of the tag, in source order, is reported on that attribute.
+This diagnostic is reported in any `<nothrow>` tag that is malformed. A `<nothrow>` tag has no content, and no attribute other than `accessor`. The `accessor` attribute is allowed whatever the member and the value: [CSV2011](#csv2011-invalid-accessor) checks them. Only the first problem found in a tag is reported:
++ The first attribute of the tag other than `accessor`, in source order, is reported on that attribute.
 + Otherwise, if the tag has content, it is reported on the name of the tag in its start tag. Content is a child element, or text that is not whitespace once the `///` prefixes are removed: `<nothrow></nothrow>`, with nothing or only whitespace between the start tag and the end tag, is well-formed. The text of a CDATA section is text like any other. An XML comment or a processing instruction is not content: `<nothrow><!-- Checked by the tests. --></nothrow>` is well-formed.
 
 ```cs
@@ -502,25 +575,63 @@ This diagnostic is reported in any `<nothrow>` tag that is malformed. A `<nothro
 /// <nothrow>The method does not throw.</nothrow> // CSV2008: Tag 'nothrow' must be empty
 ```
 
-A malformed `<nothrow>` tag still declares that the method does not throw: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), [CSV2009](#csv2009-duplicate-nothrow) and [CSV2010](#csv2010-nothrow-with-exception-tags) consider it like any other `<nothrow>` tag.
+A malformed `<nothrow>` tag still declares that its code member does not throw: [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), [CSV2009](#csv2009-duplicate-nothrow) and [CSV2010](#csv2010-nothrow-with-exception-tags) consider it like any other `<nothrow>` tag.
 
 ### CSV2009: `Duplicate nothrow`
 
-This diagnostic is reported in each `<nothrow>` tag of a method that follows the first one, in source order. It is reported on the name of the tag in its start tag.
+This diagnostic is reported in each `<nothrow>` tag that applies to a code member already covered by a `<nothrow>` tag that precedes it, in source order. It is reported on the name of the tag in its start tag. For a property or an indexer, the tags are considered per accessor, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section: `<nothrow accessor="get"/>` and `<nothrow accessor="set"/>` together are valid, and equivalent to `<nothrow/>`. A tag is reported once, and when it duplicates several accessors, the message names the `get` accessor. A tag whose `accessor` attribute is reported by [CSV2011](#csv2011-invalid-accessor) covers no accessor: it is neither reported nor considered as a preceding tag.
 
 ```cs
 /// <nothrow/>
 /// <nothrow/> // CSV2009: Method 'Sum' has more than one 'nothrow' tag
 ```
 
+```cs
+/// <nothrow/>
+/// <nothrow accessor="get"/> // CSV2009: Getter of property 'Count' has more than one 'nothrow' tag
+```
+
 ### CSV2010: `Nothrow with exception tags`
 
-This diagnostic is reported in the first `<nothrow>` tag of a method that also has at least one `<exception>` tag. A method declared not to throw cannot throw the exceptions documented by `<exception>` tags, and the exceptions of its preconditions are documented by `<precondition>` tags. All `<exception>` tags count, including those for `ArgumentException` or a type derived from it, which [CSV1000](#csv1000-tag-exception-is-obsolete) reports as obsolete, for `Exception`, and those whose `cref` attribute the compiler could not resolve. It is reported on the name of the tag in its start tag.
+This diagnostic is reported for each code member covered by at least one `<nothrow>` tag and at least one `<exception>` tag, in the first `<nothrow>` tag that covers it. A code member declared not to throw cannot throw the exceptions documented by `<exception>` tags, and the exceptions of its preconditions are documented by `<precondition>` tags. All `<exception>` tags count, including those for `ArgumentException` or a type derived from it, which [CSV1000](#csv1000-tag-exception-is-obsolete) reports as obsolete, for `Exception`, and those whose `cref` attribute the compiler could not resolve. It is reported on the name of the tag in its start tag.
+
+For a property or an indexer, the tags are considered per accessor, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section: a tag without an `accessor` attribute covers every accessor. A `<nothrow>` tag is reported once, and when it conflicts for several accessors, the message names the `get` accessor. A tag whose `accessor` attribute is reported by [CSV2011](#csv2011-invalid-accessor) covers no accessor.
 
 ```cs
 /// <exception cref="System.IO.IOException">The file cannot be read.</exception>
 /// <nothrow/> // CSV2010: Tag 'nothrow' is not valid in method 'Read', which documents exceptions
 ```
+
+```cs
+/// <exception cref="System.IO.IOException" accessor="set">The file cannot be written.</exception>
+/// <nothrow/> // CSV2010: Tag 'nothrow' is not valid in setter of property 'Content', which documents exceptions
+```
+
+### CSV2011: `Invalid accessor`
+
+This diagnostic is reported on the `accessor` attribute of a `<precondition>`, `<postcondition>`, `<nothrow>` or `<exception>` tag when the attribute is not valid, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. Only the first problem found is reported, in this order:
++ The tag documents something other than a property or an indexer. The message names the member or the type as in [CSV2000](#csv2000-contract-tag-not-supported-on-this-member).
++ The value of the attribute is not `get` or `set`, compared case-sensitively. An empty value is reported like any other.
++ The property or the indexer has no accessor of that kind: no `get` accessor for `get`, or neither a `set` nor an `init` accessor for `set`.
+
+```cs
+/// <nothrow accessor="get"/> // CSV2011: Attribute 'accessor' is not valid on method 'Read', only on properties and indexers
+public static string Read(string path)
+```
+
+```cs
+/// <nothrow accessor="Get"/> // CSV2011: Attribute 'accessor' has the value 'Get', which is neither 'get' nor 'set'
+public int Count { get; set; }
+```
+
+```cs
+/// <precondition condition="value >= 0" cref="System.ArgumentOutOfRangeException" accessor="set">The count must not be negative.</precondition> // CSV2011: Property 'Count' has no 'set' or 'init' accessor
+public int Count { get; }
+```
+
+When [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) is reported for a tag, this diagnostic is not reported for that tag.
+
+When this diagnostic is reported for a tag of a property or an indexer, the tag applies to no accessor: the diagnostics that examine its code members, [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), [CSV2003](#csv2003-invalid-exception-type), [CSV2004](#csv2004-invalid-condition-in-precondition), [CSV2006](#csv2006-invalid-condition-in-postcondition), [CSV2009](#csv2009-duplicate-nothrow) and [CSV2010](#csv2010-nothrow-with-exception-tags), ignore it. When it is reported for a tag of another member, the attribute is ignored, and the tag is checked as if it had no `accessor` attribute.
 
 ### Malformed Contract Tags
 
@@ -538,21 +649,24 @@ A duplicate attribute is not reported as malformed: the compiler already reports
 
 ### Condition Validity
 
-Let's call `M` the method having the `<precondition>` or `<postcondition>` tag with the `condition` attribute to check, `expr` the string value of `condition`, and `C` the type that contains `M`.
+Let's call `M` the code member of the `<precondition>` or `<postcondition>` tag with the `condition` attribute to check, `expr` the string value of `condition`, and `C` the type that contains `M`. `M` is a method, an instance constructor, including a primary constructor, or an accessor of a property or an indexer. When the tag applies to several accessors, the condition is checked against each of them, and is valid only if it is valid for all of them. The diagnostic is reported once for the tag.
+
+The parameters of an accessor are the parameters of its indexer, if any, and the implicit `value` parameter of a `set` or `init` accessor.
 
 A condition is evaluated by the client of `M`, outside of `M`: before the call for a precondition, so that the client can verify it is true before calling `M`, and after the call for a postcondition. It must therefore be an expression that any client of `M` can execute, once each parameter of `M` is replaced by the corresponding argument, and each member of `C` used without qualification is replaced by a member access on the instance or type the client uses (`instance.Member` or `C.Member`).
 
-To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of `M`. This position is only a way to resolve names: the client uses the symbols found, not the text of `expr`, so the `using` directives of the client do not matter. Being inside `M` gives access to more than a client has, and rules 3 to 6 below remove that access.
+To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of `M`. This position is only a way to resolve names: the client uses the symbols found, not the text of `expr`, so the `using` directives of the client do not matter. Being inside `M` gives access to more than a client has, and rules 3 to 7 below remove that access.
 
 The condition is valid if all of the following rules hold:
 1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `implies` are accepted only with the C#V compiler.
-2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration), it is bound as if `M` had an empty body.
-3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account.
+2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration, auto-implemented accessor, or primary constructor), it is bound as if `M` had an empty body. The body of a constructor follows its constructor initializer, if any.
+3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer.
 4. In a precondition, `expr` does not reference an `out` parameter of `M`, since it is not assigned when `M` is called.
 5. `expr` does not use `base`, since a client cannot make a non-virtual call to a member of a base type.
 6. `expr` accesses an instance member that is `protected`, `protected internal` or `private protected` only through `this`, explicitly or implicitly. A client of such a member is a derived type, which can access it only through an instance of its own type: replacing `this` with that instance is valid, but an access through any other expression, such as a parameter of type `C`, is not.
-7. The type of `expr` is implicitly convertible to `bool`.
-8. `expr` has no side effects in its syntax: it contains no assignment or compound assignment, no `++` or `--`, no `await`, no `out` or `ref` argument, no `throw` expression and no `stackalloc`. Calls to methods and properties are allowed, but whether they have side effects is not checked.
+7. In a precondition of a constructor, `expr` does not use `this`, explicitly or implicitly, as in `Count` for `this.Count`, since the object does not exist when the client checks the precondition. Parameters, static members, such as `File.Exists(path)`, and the members of other instances, such as `other.Count` for a parameter `other` of type `C`, are allowed. A postcondition of a constructor can use `this` and the instance members of `C`, which describe the created object.
+8. The type of `expr` is implicitly convertible to `bool`.
+9. `expr` has no side effects in its syntax: it contains no assignment or compound assignment, no `++` or `--`, no `await`, no `out` or `ref` argument, no `throw` expression and no `stackalloc`. Calls to methods and properties are allowed, but whether they have side effects is not checked.
 
 When binding, names are resolved as they would be in the body of `M`:
 + Parameters of `M` take precedence over members of `C` with the same name.
@@ -562,7 +676,7 @@ When binding, names are resolved as they would be in the body of `M`:
 
 Only errors make a condition invalid. Warnings, such as nullable warnings, are ignored.
 
-In a postcondition, `result` is a contextual keyword that represents the return value of `M`. Its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`:
+In a postcondition, `result` is a contextual keyword that represents the return value of `M`. Its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`. The return type of a `get` accessor is the type of its property or indexer. A constructor, and a `set` or `init` accessor, have no return value, as a method that returns `void`:
 + The keyword takes precedence over a parameter of `M` or a member of `C` called `result`, and over a variable called `result` declared in `expr`. To reference one of them, `expr` escapes the name as `@result`, which is an identifier bound with the rules above. This is how C# treats the `field` keyword in a property accessor.
 + Only a simple name where an expression is expected, and not followed by `::`, is the keyword, as in `result.Length`. `result` is an identifier when it is:
   + the name of a member access: `this.result`, `C.result` or `x?.result`;
@@ -573,23 +687,24 @@ In a postcondition, `result` is a contextual keyword that represents the return 
   + the name of a member of an anonymous type: `new { result = 0 }`;
   + the name of a declaration, as described below.
 + A variable declared in `expr`, such as a parameter of a lambda, a pattern variable or a range variable of a query expression, must be declared as `@result` if it is called `result`: `items.All(@result => result >= @result)`. A declaration of `result` without `@`, as in `x is int result`, makes the condition invalid. This is how C# treats a variable called `field` in a property accessor (CS9272).
-+ If `M` returns `void`, `Task` or `ValueTask`, there is no return value and `result` makes the condition invalid, even if a parameter of `M` or a member of `C` is called `result`.
++ If `M` returns `void`, `Task` or `ValueTask`, or has no return value, there is no return value and `result` makes the condition invalid, even if a parameter of `M` or a member of `C` is called `result`.
 + The return value has no name: in the argument of the `nameof` operator, the keyword makes the condition invalid, as `nameof(result)` or as the left part of a member access, as in `nameof(result.Length)`, even if a parameter of `M` or a member of `C` is called `result`. This is how C# treats `nameof(field)` and `nameof(field.Length)` in a property accessor. `nameof(@result)` follows the rules above. If `nameof` is a method in scope, it is an ordinary call and the keyword is the return value.
 
 In a precondition, `result` is not a keyword, and `result` and `@result` are the same identifier.
 
-A condition is checked where it is written, against the method `M` it documents. For a partial method, `M` is the part, definition or implementation, that has the tag. The `<inheritdoc>` tag is not resolved: a condition that a method could inherit is not checked against that method.
+A condition is checked where it is written, against the code member `M` it documents. For a partial method, a partial constructor, or an accessor of a partial property or indexer, `M` is the part, definition or implementation, that has the tag. The `<inheritdoc>` tag is not resolved: a condition that a method could inherit is not checked against that method.
 
 Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
 + The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T ret = default!; bool temp = expr'; }` for a postcondition, where `T` is the type defined above, `temp` and `ret` are identifiers that don't collide with any name visible to `M`, and `expr'` is `expr` with each `result` keyword replaced by `ret`.
 + Roslyn does not know the `result` keyword, and parses both `result` and `@result` as identifiers with the value text `result`. The analyzer tells them apart by the token text, which starts with `@` for the escaped form, and replaces only the unescaped simple names described above. The return value cannot be declared as a local called `result`, which would collide with a parameter of `M` called `result` (CS0136).
 + A declaration of `result` without `@` in a postcondition is found on the syntax of `expr`, before binding: the identifier of a lambda parameter, of a variable designation (pattern variable, `out var`, deconstruction), or of a query clause (`from`, `let`, `join`, `into`).
 + In the argument of `nameof`, the keyword is replaced by `(ret)` instead of `ret`, since `nameof(ret)` would give the name `ret`. The compiler then reports `nameof((ret))` as an expression that does not have a name (CS8081), and `nameof((ret).Length)` as a sub-expression in an argument to `nameof` (CS8082), as it does for `field`. If `nameof` is a method in scope, `nameof((ret))` is an ordinary call and nothing is reported.
-+ When `M` returns `void`, `Task` or `ValueTask`, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
++ When `M` returns `void`, `Task` or `ValueTask`, or has no return value, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
 + Diagnostics show the text of `expr` as written in the `condition` attribute, not `expr'`.
-+ A method without a body is given one, and its `abstract` or `extern` modifier is removed.
-+ The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 7. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
-+ Rules 3 to 6 are then checked on the symbols and operations of the bound expression, and rule 8 on its syntax.
++ A method without a body is given one, and its `abstract` or `extern` modifier is removed. The body of a constructor is replaced in the same way, and its constructor initializer is kept.
++ The conditions of a primary constructor, and those of an accessor, are bound in a synthetic method added to `C`, whose body is made of the blocks above, since their code member cannot be given a body without changing `C`: an explicit constructor must chain to the primary constructor (CS8862), and an auto-implemented accessor with a body changes the property. The synthetic method has a name that does not collide with any name visible to `M`, and is static if the property or the indexer is static. Its parameters are those of the primary constructor or of the accessor, including `value`, with the type of the property, for a `set` or `init` accessor. Its return type is the type of the property for a `get` accessor, and `void` otherwise. Its parameters hide the parameters of the primary constructor, as the parameters of `M` would. The rules are checked against `M`, not against the synthetic method.
++ The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 8. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
++ Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax.
 
 The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
 
@@ -601,7 +716,7 @@ These diagnostics check how a documentation comment is laid out. They report not
 
 This diagnostic checks the order of the tags that state the contract of a member in its documentation comment. These tags fall in three groups:
 + `precondition`: the `<precondition>` tags.
-+ `exception`: the `<exception>` and `<nothrow>` tags. A method has either one or the other ([CSV2010](#csv2010-nothrow-with-exception-tags)), so they share a group.
++ `exception`: the `<exception>` and `<nothrow>` tags. A code member is covered by either one or the other ([CSV2010](#csv2010-nothrow-with-exception-tags)), so they share a group. A property or an indexer can have both, for different accessors, and they stay in the same group.
 + `postcondition`: the `<postcondition>` tags.
 
 The order of the groups is read from the `csharpv_contract_tag_order` option of the `.editorconfig` file that applies to the syntax tree, through `AnalyzerConfigOptionsProvider.GetOptions`. Its value is the list of the three group names, separated by commas, each one exactly once. Whitespace around a name is ignored, and names are compared case-insensitively. The default order, used when the option is missing or its value is not valid, is:
@@ -624,6 +739,10 @@ The diagnostic applies to the documentation comment of any member or type, inclu
 A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text.
 
 ## Features That Will Be Added In The Future
+
+### Exceptions Of Accessors
+
+[CSV1001](#csv1001-method-may-throw-undocumented-exception) and [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) will be extended to the accessors of properties and indexers. Each accessor will be checked against the `<exception>` tags that apply to it, according to their `accessor` attribute, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. Until then, these diagnostics do not examine properties and indexers, and the `accessor` attribute of an `<exception>` tag is used only by [CSV1000](#csv1000-tag-exception-is-obsolete), [CSV2010](#csv2010-nothrow-with-exception-tags) and [CSV2011](#csv2011-invalid-accessor).
 
 ### Code Contract Diagnostics
 

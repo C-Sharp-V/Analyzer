@@ -34,7 +34,7 @@
     <value>Contract tag not supported on this member</value>
   </data>
   <data name="CSV2000Message" xml:space="preserve">
-    <value>Tag '{0}' is not supported on {1} '{2}', only on methods</value>
+    <value>Tag '{0}' is not supported on {1} '{2}', only on methods, constructors, properties and indexers</value>
   </data>
   <data name="CSV2001Title" xml:space="preserve">
     <value>Malformed precondition</value>
@@ -88,13 +88,13 @@
     <value>Duplicate nothrow</value>
   </data>
   <data name="CSV2009Message" xml:space="preserve">
-    <value>Method '{0}' has more than one 'nothrow' tag</value>
+    <value>{0} '{1}' has more than one 'nothrow' tag</value>
   </data>
   <data name="CSV2010Title" xml:space="preserve">
     <value>Nothrow with exception tags</value>
   </data>
   <data name="CSV2010Message" xml:space="preserve">
-    <value>Tag 'nothrow' is not valid in method '{0}', which documents exceptions</value>
+    <value>Tag 'nothrow' is not valid in {0} '{1}', which documents exceptions</value>
   </data>
   <data name="CSV1003Title" xml:space="preserve">
     <value>Local variable 'result' is not the return value</value>
@@ -112,7 +112,7 @@
     <value>Method declared not to throw may throw</value>
   </data>
   <data name="CSV1005Message" xml:space="preserve">
-    <value>Method '{0}' is declared not to throw, but may throw '{1}'</value>
+    <value>{0} '{1}' is declared not to throw, but may throw '{2}'</value>
   </data>
   <data name="CodeKindMethod" xml:space="preserve">
     <value>Method</value>
@@ -214,6 +214,72 @@
     <value>does not derive from 'ArgumentException'</value>
   </data>
   <data name="ExceptionTypeLessAccessible" xml:space="preserve">
-    <value>is less accessible than method '{0}'</value>
+    <value>is less accessible than {0} '{1}'</value>
+  </data>
+  <data name="CSV2011Title" xml:space="preserve">
+    <value>Invalid accessor</value>
+  </data>
+  <data name="CSV2011Message" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="AccessorNotOnProperty" xml:space="preserve">
+    <value>Attribute 'accessor' is not valid on {0} '{1}', only on properties and indexers</value>
+  </data>
+  <data name="AccessorInvalidValue" xml:space="preserve">
+    <value>Attribute 'accessor' has the value '{0}', which is neither 'get' nor 'set'</value>
+  </data>
+  <data name="AccessorMissingGetter" xml:space="preserve">
+    <value>{0} '{1}' has no 'get' accessor</value>
+  </data>
+  <data name="AccessorMissingSetter" xml:space="preserve">
+    <value>{0} '{1}' has no 'set' or 'init' accessor</value>
+  </data>
+  <data name="CodeKindProperty" xml:space="preserve">
+    <value>Property</value>
+  </data>
+  <data name="CodeKindIndexer" xml:space="preserve">
+    <value>Indexer</value>
+  </data>
+  <data name="CodeKindGetterOfProperty" xml:space="preserve">
+    <value>Getter of property</value>
+  </data>
+  <data name="CodeKindSetterOfProperty" xml:space="preserve">
+    <value>Setter of property</value>
+  </data>
+  <data name="CodeKindInitAccessorOfProperty" xml:space="preserve">
+    <value>Init accessor of property</value>
+  </data>
+  <data name="CodeKindGetterOfIndexer" xml:space="preserve">
+    <value>Getter of indexer</value>
+  </data>
+  <data name="CodeKindSetterOfIndexer" xml:space="preserve">
+    <value>Setter of indexer</value>
+  </data>
+  <data name="CodeKindInitAccessorOfIndexer" xml:space="preserve">
+    <value>Init accessor of indexer</value>
+  </data>
+  <data name="MemberKindMethod" xml:space="preserve">
+    <value>method</value>
+  </data>
+  <data name="MemberKindStaticConstructor" xml:space="preserve">
+    <value>static constructor</value>
+  </data>
+  <data name="MemberKindGetterOfProperty" xml:space="preserve">
+    <value>getter of property</value>
+  </data>
+  <data name="MemberKindSetterOfProperty" xml:space="preserve">
+    <value>setter of property</value>
+  </data>
+  <data name="MemberKindInitAccessorOfProperty" xml:space="preserve">
+    <value>init accessor of property</value>
+  </data>
+  <data name="MemberKindGetterOfIndexer" xml:space="preserve">
+    <value>getter of indexer</value>
+  </data>
+  <data name="MemberKindSetterOfIndexer" xml:space="preserve">
+    <value>setter of indexer</value>
+  </data>
+  <data name="MemberKindInitAccessorOfIndexer" xml:space="preserve">
+    <value>init accessor of indexer</value>
   </data>
 </root>
