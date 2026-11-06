@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;nothrow&gt;</c> tags, and in the <c>accessor</c> attribute of these tags and of <c>&lt;exception&gt;</c> tags (CSV2000 to CSV2011).
+/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c>, <c>&lt;nothrow&gt;</c> and <c>&lt;invariant&gt;</c> tags, and in the <c>accessor</c> attribute of the contract tags and of <c>&lt;exception&gt;</c> tags (CSV2000 to CSV2015).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
@@ -29,6 +29,10 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
         Descriptors.DuplicateNoThrow,
         Descriptors.NoThrowWithExceptionTags,
         Descriptors.InvalidAccessor,
+        Descriptors.InvariantNotSupported,
+        Descriptors.MalformedInvariant,
+        Descriptors.InvalidInvariantCondition,
+        Descriptors.InvariantReadsMutableState,
     ];
 
     /// <inheritdoc/>
@@ -51,11 +55,15 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
     {
         SyntaxNode Root = context.SemanticModel.SyntaxTree.GetRoot(context.CancellationToken);
         List<ContractCondition> ConditionList = [];
+        List<InvariantCondition> InvariantList = [];
 
         foreach (MemberDeclarationSyntax Member in GetDocumentableMembers(Root))
+        {
             AnalyzeMember(context, Member, isCSharpV, ConditionList);
+            AnalyzeInvariants(context, Member, isCSharpV, InvariantList);
+        }
 
-        ValidateConditions(context, ConditionList);
+        ValidateConditions(context, ConditionList, InvariantList);
     }
 
     private static IEnumerable<MemberDeclarationSyntax> GetDocumentableMembers(SyntaxNode root)

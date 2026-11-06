@@ -55,28 +55,37 @@ public sealed partial class ContractTagAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(Descriptor, attribute.GetLocation(), text));
     }
 
-    private static void ValidateConditions(SemanticModelAnalysisContext context, List<ContractCondition> conditionList)
+    private static void ValidateConditions(SemanticModelAnalysisContext context, List<ContractCondition> conditionList, List<InvariantCondition> invariantList)
     {
-        if (conditionList.Count == 0)
+        if (conditionList.Count == 0 && invariantList.Count == 0)
             return;
 
-        SemanticModel BoundModel = BindConditions(context.SemanticModel, conditionList, context.CancellationToken);
+        SemanticModel BoundModel = BindConditions(context.SemanticModel, conditionList, invariantList, context.CancellationToken);
         SyntaxNode BoundRoot = BoundModel.SyntaxTree.GetRoot(context.CancellationToken);
         HashSet<XmlTextAttributeSyntax> ReportedSet = [];
 
         foreach (ContractCondition Condition in conditionList)
         {
-            SyntaxNode Node = BoundRoot.GetAnnotatedNodes(Condition.Annotation).FirstOrDefault();
-            Debug.Assert(Node is ExpressionSyntax, "The node is created as an expression syntax");
-            ExpressionSyntax BoundExpression = (ExpressionSyntax)Node;
+            ExpressionSyntax BoundExpression = GetBoundExpression(BoundRoot, Condition.Annotation);
 
             // A condition checked against several accessors is reported once.
             if (!IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken) && ReportedSet.Add(Condition.Attribute))
                 ReportInvalidCondition(context, Condition.Attribute, Condition.Text, Condition.IsPostcondition);
         }
+
+        foreach (InvariantCondition Invariant in invariantList)
+            ValidateInvariant(context, BoundModel, Invariant, GetBoundExpression(BoundRoot, Invariant.Annotation));
     }
 
-    private static SemanticModel BindConditions(SemanticModel model, List<ContractCondition> conditionList, CancellationToken cancellationToken)
+    private static ExpressionSyntax GetBoundExpression(SyntaxNode boundRoot, SyntaxAnnotation annotation)
+    {
+        SyntaxNode Node = boundRoot.GetAnnotatedNodes(annotation).FirstOrDefault();
+        Debug.Assert(Node is ExpressionSyntax, "The node is created as an expression syntax");
+
+        return (ExpressionSyntax)Node;
+    }
+
+    private static SemanticModel BindConditions(SemanticModel model, List<ContractCondition> conditionList, List<InvariantCondition> invariantList, CancellationToken cancellationToken)
     {
         Dictionary<SyntaxNode, BlockSyntax> BodyTable = [];
         Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> SyntheticTable = [];
@@ -91,6 +100,9 @@ public sealed partial class ContractTagAnalyzer
             else
                 AddSyntheticMethod(SyntheticTable, Member, Body, cancellationToken);
         }
+
+        foreach (IGrouping<TypeDeclarationSyntax, InvariantCondition> Group in invariantList.GroupBy(invariant => invariant.Type))
+            AddInvariantMethod(SyntheticTable, Group.Key, CreateInvariantBody(Group));
 
         SyntaxTree Tree = model.SyntaxTree;
         SyntaxNode BoundRoot = Tree.GetRoot(cancellationToken).ReplaceNodes(BodyTable.Keys.Concat(SyntheticTable.Keys), (original, rewritten) => RewriteNode(original, rewritten, BodyTable, SyntheticTable));

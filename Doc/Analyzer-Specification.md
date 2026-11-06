@@ -61,6 +61,10 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV2009](#csv2009-duplicate-nothrow) | Documentation | Warning | No | All | [CSV2009.md](CSV2009.md)
 [CSV2010](#csv2010-nothrow-with-exception-tags) | Documentation | Warning | No | All | [CSV2010.md](CSV2010.md)
 [CSV2011](#csv2011-invalid-accessor) | Documentation | Warning | No | All | [CSV2011.md](CSV2011.md)
+[CSV2012](#csv2012-invariant-tag-not-supported-on-this-member) | Documentation | Warning | No | All | [CSV2012.md](CSV2012.md)
+[CSV2013](#csv2013-malformed-invariant) | Documentation | Warning | No | All | [CSV2013.md](CSV2013.md)
+[CSV2014](#csv2014-invalid-condition-in-invariant) | Contracts | Warning | No | C#V only | [CSV2014.md](CSV2014.md)
+[CSV2015](#csv2015-invariant-reads-mutable-state) | Contracts | Warning | No | C#V only | [CSV2015.md](CSV2015.md)
 [CSV2100](#csv2100-contract-tags-out-of-order) | Style | Info | Yes | All | [CSV2100.md](CSV2100.md)
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
@@ -80,6 +84,8 @@ This section describes the new documentation tags that the analyzer supports. In
 The `<precondition>`, `<postcondition>` and `<nothrow>` tags, called contract tags, apply to methods, instance constructors, properties and indexers. Static constructors, finalizers, operators, conversion operators, events and fields are excluded. A tag on any of these members, or on a type, is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member). The exception is a type that has a primary constructor: its documentation comment is the documentation of the primary constructor, as stated in the [Standard Diagnostics](#standard-diagnostics) section, so its contract tags apply to the primary constructor.
 
 The contract tags of a property or an indexer apply to its accessors, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. In this specification, the *code member* of a contract tag is the member whose contract it states: the method, the constructor, or each accessor the tag applies to.
+
+The `<invariant>` tag is not a contract tag: it applies to a type, and states a property of its instances, as described in [The `<invariant>` Tag](#the-invariant-tag) section. In the documentation comment of a type that has a primary constructor, it applies to the type, while the contract tags apply to the primary constructor.
 
 ### The `<precondition>` Tag
 
@@ -187,6 +193,39 @@ public class MoreMath
         ArgumentNullException.ThrowIfNull(values);
         return values.Length;
     }
+}
+```
+
+### The `<invariant>` Tag
+
+This tag documents an invariant of a type: a condition that holds for every instance of the type once it is constructed.
+
+Syntax:
+
+`<invariant condition="expr">description</invariant>`
+
+where
+
+`condition="expr"` is the text of a boolean expression, evaluated on an instance of the type. Its validity is defined in the [Invariant Validity](#invariant-validity) section. This attribute is required.
+
+`description` is a description of the invariant and is optional.
+
+The tag is supported in the documentation comment of a class that is not static, including an abstract class and a record class, and of a structure, including a record structure ([CSV2012](#csv2012-invariant-tag-not-supported-on-this-member)). A type can have several `<invariant>` tags: its invariant is the conjunction of their conditions. The invariant of a class also applies to the classes that derive from it, directly or indirectly. For a partial type, the tags of all its parts apply.
+
+In this version, the condition can read only state that doesn't change after the construction of the instance ([CSV2015](#csv2015-invariant-reads-mutable-state)). The invariant then holds at any time once an instance is constructed, and every constructor must establish it. The analyzer doesn't check that the constructors establish it: the verification of the code contracts does (see [CSV3000](#csv3000-code-contract-error)). Invariants over mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)).
+
+The invariants of a type are not part of the code contract of the type in this version: AdptCore and the contract catalog don't represent them.
+
+Example:
+
+```cs
+/// <summary>Represents the contract of an assembly.</summary>
+/// <invariant condition="!Namespaces.IsDefault">
+/// The list of namespaces is never the default value.
+/// </invariant>
+public record AssemblyContract(string Name, ImmutableArray<NamespaceContract> Namespaces)
+{
+    public ImmutableArray<NamespaceContract> Namespaces { get; init => field = value.IsDefault ? [] : value; } = Namespaces.IsDefault ? [] : Namespaces;
 }
 ```
 
@@ -504,7 +543,7 @@ public static string Read(string path)
 
 ## New Tags Diagnostics
 
-These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>`, `<postcondition>` and `<nothrow>`, and the `accessor` attribute of these tags and of the `<exception>` tag.
+These diagnostics are reported for C# code that uses the new C#V documentation tags: `<precondition>`, `<postcondition>`, `<nothrow>` and `<invariant>`, and the `accessor` attribute of the contract tags and of the `<exception>` tag.
 
 In their messages, a code member is named as in the [Standard Diagnostics](#standard-diagnostics) section, such as `method 'Read'` or `getter of property 'Count'`.
 
@@ -594,7 +633,7 @@ Postconditions can use the `result` keyword for the return value, as described i
 
 ### CSV2007: `Description should end with a period`
 
-This diagnostic is reported in any `<precondition>` or `<postcondition>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional. It is reported on the name of the tag in its start tag.
+This diagnostic is reported in any `<precondition>`, `<postcondition>` or `<invariant>` tag with a description that doesn't end with a period (U+002E). No other punctuation character is tolerated, nor child elements like `<see cref="…"/>`. Trailing whitespace, including line breaks and the `///` prefixes, is trimmed before the check. A description that is empty after trimming is not reported, since the description is optional. It is reported on the name of the tag in its start tag.
 
 ```cs
 /// <precondition condition="x is not null" cref="System.ArgumentNullException">x must not be null</precondition> // CSV2007: Precondition description should end with a period
@@ -669,9 +708,64 @@ When [CSV2000](#csv2000-contract-tag-not-supported-on-this-member) is reported f
 
 When this diagnostic is reported for a tag of a property or an indexer, the tag applies to no accessor: the diagnostics that examine its code members, [CSV1005](#csv1005-method-declared-not-to-throw-may-throw), [CSV2003](#csv2003-invalid-exception-type), [CSV2004](#csv2004-invalid-condition-in-precondition), [CSV2006](#csv2006-invalid-condition-in-postcondition), [CSV2009](#csv2009-duplicate-nothrow) and [CSV2010](#csv2010-nothrow-with-exception-tags), ignore it. When it is reported for a tag of another member, the attribute is ignored, and the tag is checked as if it had no `accessor` attribute.
 
+### CSV2012: `Invariant tag not supported on this member`
+
+This diagnostic is reported in any `<invariant>` tag that documents something other than a class that is not static, or a structure, records included: a member, such as a method or a property, a static class, an interface, an enum, a delegate or an extension block. It is reported on the name of the tag in its start tag. The message names the member or the type as in [CSV2000](#csv2000-contract-tag-not-supported-on-this-member), and a static class as `static class` followed by its name.
+
+When this diagnostic is reported for a tag, no other diagnostic of this section is reported for that tag.
+
+```cs
+/// <invariant condition="Count >= 0">The count is not negative.</invariant> // CSV2012: Tag 'invariant' is not supported on method 'Read', only on classes and structures
+public int Read()
+```
+
+```cs
+/// <invariant condition="Version > 0">The version is positive.</invariant> // CSV2012: Tag 'invariant' is not supported on interface 'IContract', only on classes and structures
+public interface IContract
+```
+
+### CSV2013: `Malformed invariant`
+
+This diagnostic is reported in any `<invariant>` tag that is malformed, according to the [Malformed Contract Tags](#malformed-contract-tags) rules. The only required attribute is `condition`, and no other attribute is allowed, including `accessor`.
+
+When this diagnostic is reported for a tag, [CSV2014](#csv2014-invalid-condition-in-invariant) and [CSV2015](#csv2015-invariant-reads-mutable-state) are not reported for that tag.
+
+```cs
+/// <invariant>The count is not negative.</invariant> // CSV2013: Invariant is missing the 'condition' attribute
+/// <invariant condition="Count >= 0" cref="System.ArgumentException">The count is not negative.</invariant> // CSV2013: Invariant has an unknown 'cref' attribute
+```
+
+### CSV2014: `Invalid condition in invariant`
+
+This diagnostic is reported for any `<invariant>` tag for which the `condition` attribute value is not a valid condition, according to the [Invariant Validity](#invariant-validity) section. It is reported on the `condition` attribute.
+
+When this diagnostic is reported for a tag, [CSV2015](#csv2015-invariant-reads-mutable-state) is not reported for that tag.
+
+```cs
+/// <invariant condition="Count is whatever">The count is valid.</invariant> // CSV2014: Invariant 'Count is whatever' is not a valid condition
+/// <invariant condition="result >= 0">The result is not negative.</invariant> // CSV2014: Invariant 'result >= 0' is not a valid condition
+```
+
+### CSV2015: `Invariant reads mutable state`
+
+This diagnostic is reported for any `<invariant>` tag whose condition is valid, and uses, through `this`, explicitly or implicitly, a member that can change after the construction of the instance, or a static member that can change, as defined in the [Invariant Validity](#invariant-validity) section. It is reported on the `condition` attribute, once per tag, and the message names the first such member in source order.
+
+```cs
+public class Counter
+{
+    /// <summary>Gets the number of items counted.</summary>
+    public int Count { get; set; }
+}
+
+/// <invariant condition="Count >= 0">The count is not negative.</invariant> // CSV2015: Invariant 'Count >= 0' reads property 'Count', which can change after construction
+public class PositiveCounter : Counter
+```
+
+Invariants over mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)). Until then, an invariant over such a member can be stated with a property that cannot change, such as a get-only or `init` property.
+
 ### Malformed Contract Tags
 
-A `<precondition>` or `<postcondition>` tag is malformed if one of its required attributes is missing, or if it has an attribute that is not allowed. The required and allowed attributes are stated by [CSV2001](#csv2001-malformed-precondition) for `<precondition>`, and by [CSV2005](#csv2005-malformed-postcondition) for `<postcondition>`.
+A `<precondition>`, `<postcondition>` or `<invariant>` tag is malformed if one of its required attributes is missing, or if it has an attribute that is not allowed. The required and allowed attributes are stated by [CSV2001](#csv2001-malformed-precondition) for `<precondition>`, by [CSV2005](#csv2005-malformed-postcondition) for `<postcondition>`, and by [CSV2013](#csv2013-malformed-invariant) for `<invariant>`.
 
 Only the first problem found in a tag is reported:
 + The attributes of the tag are examined in source order, and the first one that is not allowed is reported.
@@ -743,6 +837,22 @@ Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFac
 + Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax.
 
 The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
+
+### Invariant Validity
+
+Let's call `C` the type whose documentation comment contains the `<invariant>` tag, and `expr` the string value of its `condition` attribute. A client of `C` can rely on the invariant for any instance of `C`, and the verification checks it at the end of each constructor of `C`, so `expr` is an expression evaluated on an instance of `C`, as if it were written in an instance method of `C`.
+
+To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of a parameterless instance method of `C` that returns `void`. The condition is valid if rules 1, 2, 5, 8 and 9 of the [Condition Validity](#condition-validity) section hold, with this method as `M`. The other rules don't apply: an invariant is a property of the instances of `C`, and can use members of any accessibility, including `private` members. Since the method returns `void`, `result` is not a keyword, and is an identifier like any other.
+
+The condition reads only state that doesn't change after the construction of the instance if every member that `expr` uses through `this`, explicitly or implicitly, including the members of the base types of `C`, is one of the following:
++ A `const` field, or a `readonly` field. The instance fields of a `readonly` structure are `readonly`.
++ A property that has no `set` accessor, and whose `get` accessor has no body: a get-only auto-property, or an auto-property with an `init` accessor, with or without a body. The properties generated for the positional parameters of a record are such properties.
+
+and if every static member of `C` or of another type that `expr` uses is a `const` field, a `readonly` field, or a property of the same kind, or a member that is not a field or a property, such as a method. Otherwise [CSV2015](#csv2015-invariant-reads-mutable-state) is reported. In particular, an instance method of `C`, a property whose `get` accessor has a body, an indexer, an event, and a parameter of a primary constructor that is not a record parameter, used through `this`, are reported, since C# allows a primary constructor parameter to be assigned.
+
+The members of other values, such as `IsDefault` in `Namespaces.IsDefault`, or `Count` in `Items.Count`, are not examined by the analyzer: whether they read state that can change depends on their type. The translation to Dafny checks them, and doesn't support an invariant that reads mutable state through them.
+
+Implementation note (informative): the condition is bound as specified in the implementation note of the [Condition Validity](#condition-validity) section, in a synthetic instance method added to `C`, whose body is the block `{ bool temp = expr; }`.
 
 ## Style Diagnostics
 
@@ -824,6 +934,10 @@ The diagnostic is reported on the name of the method in its declaration. Its mes
 /// <summary>Computes the sum of two values.</summary>
 public static int Sum(int a, int b) => a + b; // Method 'Sum' does not throw, consider adding a <nothrow/> tag
 ```
+
+### Invariants Over Mutable State
+
+In this version, the condition of an `<invariant>` tag reads only state that doesn't change after construction ([CSV2015](#csv2015-invariant-reads-mutable-state)). The verification cannot prove an invariant over mutable state yet: after a call, it knows nothing of the state that the call may have modified, which, in this version, is any object. A future version will support such invariants once the code contracts state which objects a method may modify, and which objects an instance owns. The CAWD translation library specification describes this path in its Future Features section.
 
 [data-model-spec]: https://github.com/C-Sharp-V/DataModel/blob/master/Doc/DataModel-Specification.md
 [contract-catalog-spec]: https://github.com/C-Sharp-V/contractCatalog/blob/master/Doc/ContractCatalog-Specification.md

@@ -277,6 +277,105 @@ internal sealed class FrenchMessageTests
     }
 
     [Test]
+    public async Task TestInvariantDescriptionWithoutPeriod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:invariant|} condition="Count >= 0">The count is not negative</invariant>
+            public class Reader
+            {
+                /// <summary>Gets the number of records read.</summary>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2007", 0, "La description de l'invariant devrait se terminer par un point")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestInvariantNotSupported()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:invariant|} condition="Limit > 0">The limit is positive.</invariant>
+            public static class Settings
+            {
+                /// <summary>The maximum number of records.</summary>
+                public const int Limit = 10;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2012", 0, "La balise 'invariant' n'est pas prise en charge sur la classe statique 'Settings' mais uniquement sur les classes et les structures")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestMalformedInvariant()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:invariant|}>The count is not negative.</invariant>
+            public class Reader
+            {
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic("CSV2013", 0, "L'invariant n'a pas l'attribut 'condition'")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestInvalidInvariantCondition()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <invariant {|#0:condition="Count is whatever"|}>The count is valid.</invariant>
+            public class Reader
+            {
+                /// <summary>Gets the number of records read.</summary>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic("CSV2014", 0, "L'invariant 'Count is whatever' n'est pas une condition valide")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestInvariantReadsMutableState()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <invariant {|#0:condition="name.Length > 0"|}>The name is not empty.</invariant>
+            public class Person(string name)
+            {
+                /// <summary>Gets the name of the person.</summary>
+                /// <returns>The name.</returns>
+                public string GetName() => name;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic("CSV2015", 0, "L'invariant 'name.Length > 0' lit le paramètre 'name', qui peut changer après la construction")).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestMalformedNoThrow()
     {
         const string Source = """

@@ -261,4 +261,56 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "The accessor attribute of a <precondition>, <postcondition>, <nothrow> or <exception> tag is on a member other than a property or an indexer, has a value other than get or set, or names an accessor that the property or the indexer does not have.",
         helpLinkUri: $"{HelpLinkBase}CSV2011.md");
+
+    /// <summary>
+    /// The descriptor of CSV2012, an <c>&lt;invariant&gt;</c> tag on something other than a class that is not static or a structure.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InvariantNotSupported = new(
+        "CSV2012",
+        LocalizedText.Create(nameof(Resources.CSV2012Title)),
+        LocalizedText.Create(nameof(Resources.CSV2012Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "An <invariant> tag documents something other than a class that is not static or a structure, such as a member, a static class, an interface, an enum or a delegate. An invariant states a property of the instances of a type.",
+        helpLinkUri: $"{HelpLinkBase}CSV2012.md");
+
+    /// <summary>
+    /// The descriptor of CSV2013, a malformed <c>&lt;invariant&gt;</c> tag.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MalformedInvariant = new(
+        "CSV2013",
+        LocalizedText.Create(nameof(Resources.CSV2013Title)),
+        LocalizedText.Create(nameof(Resources.CSV2013Message)),
+        DocumentationCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "An <invariant> tag is missing its condition attribute, or has another attribute.",
+        helpLinkUri: $"{HelpLinkBase}CSV2013.md");
+
+    /// <summary>
+    /// The descriptor of CSV2014, an invalid condition in an <c>&lt;invariant&gt;</c> tag.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InvalidInvariantCondition = new(
+        "CSV2014",
+        LocalizedText.Create(nameof(Resources.CSV2014Title)),
+        LocalizedText.Create(nameof(Resources.CSV2014Message)),
+        ContractsCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The condition of an <invariant> tag is not a valid boolean expression on an instance of the type: it does not parse or bind, has a side effect, or uses base.",
+        helpLinkUri: $"{HelpLinkBase}CSV2014.md");
+
+    /// <summary>
+    /// The descriptor of CSV2015, an <c>&lt;invariant&gt;</c> tag whose condition reads state that can change after construction.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InvariantReadsMutableState = new(
+        "CSV2015",
+        LocalizedText.Create(nameof(Resources.CSV2015Title)),
+        LocalizedText.Create(nameof(Resources.CSV2015Message)),
+        ContractsCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The condition of an <invariant> tag uses, through this, a member that can change after the construction of the instance, or a static member that can change. In this version, an invariant reads only const and readonly fields, and properties without a set accessor whose get accessor has no body.",
+        helpLinkUri: $"{HelpLinkBase}CSV2015.md");
 }

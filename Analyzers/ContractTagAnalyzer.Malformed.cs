@@ -6,19 +6,26 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports malformed <c>&lt;precondition&gt;</c> and <c>&lt;postcondition&gt;</c> tags (CSV2001 and CSV2005).
+/// Reports malformed <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;invariant&gt;</c> tags (CSV2001, CSV2005 and CSV2013).
 /// </summary>
 public sealed partial class ContractTagAnalyzer
 {
     private static bool IsMalformed(SemanticModelAnalysisContext context, ContractTag tag)
     {
-        DiagnosticDescriptor Descriptor = tag.Kind == ContractTagKind.Precondition ? Descriptors.MalformedPrecondition : Descriptors.MalformedPostcondition;
+        DiagnosticDescriptor Descriptor = tag.Kind == ContractTagKind.Precondition
+            ? Descriptors.MalformedPrecondition
+            : tag.Kind == ContractTagKind.Invariant
+            ? Descriptors.MalformedInvariant
+            : Descriptors.MalformedPostcondition;
+
         string[] RequiredNameList = tag.RequiredAttributeNames;
+
+        // On a contract tag, the accessor attribute is allowed whatever the member and the value: CSV2011 checks them. An invariant applies to a type, and has no accessor.
+        bool IsAccessorAllowed = tag.Kind != ContractTagKind.Invariant;
 
         foreach (XmlAttributeSyntax Attribute in tag.Attributes)
         {
-            // The accessor attribute is allowed whatever the member and the value: CSV2011 checks them.
-            if (IsAccessorAttribute(Attribute) || (Attribute.Name.Prefix is null && Array.IndexOf(RequiredNameList, Attribute.Name.LocalName.ValueText) >= 0))
+            if ((IsAccessorAllowed && IsAccessorAttribute(Attribute)) || (Attribute.Name.Prefix is null && Array.IndexOf(RequiredNameList, Attribute.Name.LocalName.ValueText) >= 0))
                 continue;
 
             context.ReportDiagnostic(Diagnostic.Create(Descriptor, Attribute.GetLocation(), LocalizedText.Create(nameof(Resources.MalformedUnknownAttribute), Attribute.Name.ToString())));

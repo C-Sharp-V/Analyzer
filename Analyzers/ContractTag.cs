@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
-/// Represents a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;nothrow&gt;</c> tag in a documentation comment.
+/// Represents a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c>, <c>&lt;nothrow&gt;</c> or <c>&lt;invariant&gt;</c> tag in a documentation comment.
 /// </summary>
 /// <param name="Tag">The documentation tag.</param>
 [DebuggerDisplay("{Tag.LocalName,nq}")]
@@ -26,6 +26,11 @@ internal sealed record ContractTag(DocumentationTag Tag)
     /// The name of the <c>&lt;nothrow&gt;</c> tag.
     /// </summary>
     public const string NoThrowName = "nothrow";
+
+    /// <summary>
+    /// The name of the <c>&lt;invariant&gt;</c> tag.
+    /// </summary>
+    public const string InvariantName = "invariant";
 
     /// <summary>
     /// The name of the <c>condition</c> attribute.
@@ -59,16 +64,20 @@ internal sealed record ContractTag(DocumentationTag Tag)
     {
         PreconditionName => ContractTagKind.Precondition,
         PostconditionName => ContractTagKind.Postcondition,
+        InvariantName => ContractTagKind.Invariant,
         _ => ContractTagKind.NoThrow,
     };
 
     /// <summary>
-    /// Gets the name of a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag as it appears in a diagnostic message, in the language of the message.
+    /// Gets the name of a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;invariant&gt;</c> tag as it appears in a diagnostic message, in the language of the message.
     /// </summary>
-    public LocalizableString DisplayName => LocalizedText.Create(Kind == ContractTagKind.Precondition ? nameof(Resources.TagNamePrecondition) : nameof(Resources.TagNamePostcondition));
+    public LocalizableString DisplayName => LocalizedText.Create(
+        Kind == ContractTagKind.Precondition ? nameof(Resources.TagNamePrecondition)
+        : Kind == ContractTagKind.Invariant ? nameof(Resources.TagNameInvariant)
+        : nameof(Resources.TagNamePostcondition));
 
     /// <summary>
-    /// Gets the names of the attributes that a <c>&lt;precondition&gt;</c> or <c>&lt;postcondition&gt;</c> tag requires, which are also the only ones it allows.
+    /// Gets the names of the attributes that a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;invariant&gt;</c> tag requires, which are also the only ones it allows.
     /// </summary>
     public string[] RequiredAttributeNames => Kind == ContractTagKind.Precondition ? [ConditionAttributeName, CrefAttributeName] : [ConditionAttributeName];
 

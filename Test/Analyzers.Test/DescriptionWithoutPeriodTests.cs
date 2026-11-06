@@ -33,6 +33,26 @@ internal sealed class DescriptionWithoutPeriodTests
     }
 
     [Test]
+    public async Task TestReportsInvariantWithoutPeriod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <{|#0:invariant|} condition="Count >= 0">The count is not negative</invariant>
+            public class Reader
+            {
+                /// <summary>Gets the number of records read.</summary>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant description should end with a period")).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestReportsPostconditionEndingWithElement()
     {
         const string Source = """

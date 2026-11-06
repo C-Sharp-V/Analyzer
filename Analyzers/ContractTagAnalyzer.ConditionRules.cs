@@ -25,7 +25,7 @@ public sealed partial class ContractTagAnalyzer
         IOperation Operation = GetConditionOperation(model, expression, cancellationToken);
         bool IsConstructorPrecondition = condition.Member.Kind == CodeMemberKind.Constructor && !condition.IsPostcondition;
 
-        return !HasBindingError(model, condition, expression, cancellationToken) &&
+        return !HasBindingError(model, expression, condition.IsPostcondition, cancellationToken) &&
                !expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax) &&
                !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.Member.Symbol, condition.IsPostcondition, cancellationToken) &&
                !AccessesProtectedMemberOutsideThis(Operation) &&
@@ -46,7 +46,7 @@ public sealed partial class ContractTagAnalyzer
     private static bool UsesThis(IOperation operation)
         => operation.DescendantsAndSelf().Any(item => item is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance });
 
-    private static bool HasBindingError(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
+    private static bool HasBindingError(SemanticModel model, ExpressionSyntax expression, bool isPostcondition, CancellationToken cancellationToken)
     {
         // ! The statement is always within the local declaration.
         LocalDeclarationStatementSyntax Statement = expression.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>()!;
@@ -54,7 +54,7 @@ public sealed partial class ContractTagAnalyzer
         // In a postcondition, out parameters are assigned, but the compiler sees them at the beginning of the method body.
         return model.GetDiagnostics(Statement.Span, cancellationToken).Any(diagnostic =>
             diagnostic.Severity == DiagnosticSeverity.Error &&
-            !(condition.IsPostcondition && diagnostic.Id == UnassignedOutParameterId));
+            !(isPostcondition && diagnostic.Id == UnassignedOutParameterId));
     }
 
     private static bool HasSideEffect(SyntaxNode node) => node switch

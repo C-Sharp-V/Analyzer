@@ -387,4 +387,37 @@
   <data name="MemberKindInitAccessorOfIndexer" xml:space="preserve">
     <value>l'accesseur init de l'indexeur</value>
   </data>
+  <data name="CSV2012Title" xml:space="preserve">
+    <value>Balise invariant non prise en charge sur ce membre</value>
+  </data>
+  <data name="CSV2012Message" xml:space="preserve">
+    <value>La balise 'invariant' n'est pas prise en charge sur {0} '{1}' mais uniquement sur les classes et les structures</value>
+  </data>
+  <data name="CSV2013Title" xml:space="preserve">
+    <value>Invariant mal formé</value>
+  </data>
+  <data name="CSV2013Message" xml:space="preserve">
+    <value>L'invariant {0}</value>
+  </data>
+  <data name="CSV2014Title" xml:space="preserve">
+    <value>Condition non valide dans l'invariant</value>
+  </data>
+  <data name="CSV2014Message" xml:space="preserve">
+    <value>L'invariant '{0}' n'est pas une condition valide</value>
+  </data>
+  <data name="CSV2015Title" xml:space="preserve">
+    <value>L'invariant lit un état modifiable</value>
+  </data>
+  <data name="CSV2015Message" xml:space="preserve">
+    <value>L'invariant '{0}' lit {1} '{2}', qui peut changer après la construction</value>
+  </data>
+  <data name="TagNameInvariant" xml:space="preserve">
+    <value>l'invariant</value>
+  </data>
+  <data name="MemberKindStaticClass" xml:space="preserve">
+    <value>la classe statique</value>
+  </data>
+  <data name="MemberKindParameter" xml:space="preserve">
+    <value>le paramètre</value>
+  </data>
 </root>

@@ -282,4 +282,37 @@
   <data name="MemberKindInitAccessorOfIndexer" xml:space="preserve">
     <value>init accessor of indexer</value>
   </data>
+  <data name="CSV2012Title" xml:space="preserve">
+    <value>Invariant tag not supported on this member</value>
+  </data>
+  <data name="CSV2012Message" xml:space="preserve">
+    <value>Tag 'invariant' is not supported on {0} '{1}', only on classes and structures</value>
+  </data>
+  <data name="CSV2013Title" xml:space="preserve">
+    <value>Malformed invariant</value>
+  </data>
+  <data name="CSV2013Message" xml:space="preserve">
+    <value>Invariant {0}</value>
+  </data>
+  <data name="CSV2014Title" xml:space="preserve">
+    <value>Invalid condition in invariant</value>
+  </data>
+  <data name="CSV2014Message" xml:space="preserve">
+    <value>Invariant '{0}' is not a valid condition</value>
+  </data>
+  <data name="CSV2015Title" xml:space="preserve">
+    <value>Invariant reads mutable state</value>
+  </data>
+  <data name="CSV2015Message" xml:space="preserve">
+    <value>Invariant '{0}' reads {1} '{2}', which can change after construction</value>
+  </data>
+  <data name="TagNameInvariant" xml:space="preserve">
+    <value>Invariant</value>
+  </data>
+  <data name="MemberKindStaticClass" xml:space="preserve">
+    <value>static class</value>
+  </data>
+  <data name="MemberKindParameter" xml:space="preserve">
+    <value>parameter</value>
+  </data>
 </root>

@@ -30,6 +30,21 @@ public sealed partial class ContractTagAnalyzer
         SyntheticList.Add(CreateSyntheticMethod(member, body, Name, cancellationToken));
     }
 
+    // The invariants of a type are bound in a parameterless instance method of the type that returns void, added to the declaration that has the tags.
+    private static void AddInvariantMethod(Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> syntheticTable, TypeDeclarationSyntax type, BlockSyntax body)
+    {
+        string Name = $"{SyntheticMethodPrefix}{syntheticTable.Values.Sum(list => list.Count)}";
+
+        if (!syntheticTable.TryGetValue(type, out List<MemberDeclarationSyntax>? SyntheticList))
+        {
+            SyntheticList = [];
+            syntheticTable.Add(type, SyntheticList);
+        }
+
+        TypeSyntax VoidType = SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword));
+        SyntheticList.Add(SyntaxFactory.MethodDeclaration(VoidType, SyntaxFactory.Identifier(Name)).WithBody(body).NormalizeWhitespace());
+    }
+
     private static MethodDeclarationSyntax CreateSyntheticMethod(CodeMember member, BlockSyntax body, string name, CancellationToken cancellationToken)
     {
         TypeSyntax VoidType = SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword));
