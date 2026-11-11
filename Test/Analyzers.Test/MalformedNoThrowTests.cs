@@ -78,7 +78,7 @@ internal sealed class MalformedNoThrowTests
     // Content is reported even when it doesn't end with a period, and the description rule (CSV2007) doesn't apply.
     [TestCase("<{|#0:nothrow|}>The method does not throw.</nothrow>")]
     [TestCase("<{|#0:nothrow|}>The method does not throw</nothrow>")]
-    [TestCase("<{|#0:nothrow|}>&amp;</nothrow>")]
+    [TestCase("<{|#0:nothrow|}>&amp;</nothrow>", TestName = "{m}(EntityContent)")]
     [TestCase("<{|#0:nothrow|}><see langword=\"null\"/></nothrow>")]
     [TestCase("<{|#0:nothrow|}><c>none</c></nothrow>")]
     [TestCase("<{|#0:nothrow|}><![CDATA[none]]></nothrow>")]

@@ -11,6 +11,9 @@
   <Project Path="Package/Package.csproj">
     <Platform Project="x64" />
   </Project>
+  <Project Path="Test/Analyzers.CSharpV.Test/Analyzers.CSharpV.Test.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="Test/Analyzers.Test/Analyzers.Test.csproj">
     <Platform Project="x64" />
   </Project>

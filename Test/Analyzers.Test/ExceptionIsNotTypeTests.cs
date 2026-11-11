@@ -129,7 +129,7 @@ internal sealed class ExceptionIsNotTypeTests
     }
 
     [TestCase("InvalidValueException{T}")]
-    [TestCase("InvalidValueException&lt;T&gt;")]
+    [TestCase("InvalidValueException&lt;T&gt;", TestName = "{m}(EntitiesAroundTypeParameter)")]
     public async Task TestIgnoresGenericType(string exceptionType)
     {
         string Source = $$"""

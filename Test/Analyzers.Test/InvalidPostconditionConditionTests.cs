@@ -470,6 +470,51 @@ internal sealed class InvalidPostconditionConditionTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
+    [TestCase("items.Length is int old")]
+    [TestCase("System.Linq.Enumerable.All(items, old => @old >= 0)")]
+    [TestCase("(from old in items select @old).Any()")]
+    public async Task TestReportsVariableNamedOld(string condition)
+    {
+        string Source = $$"""
+            using System.Linq;
+
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="{{condition}}"|}>The items are valid.</postcondition>
+                public static int Max(int[] items) => items.Max();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresEscapedNamesOld()
+    {
+        const string Source = """
+            using System.Linq;
+
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="items.Length is int @old">The length is an integer.</postcondition>
+                /// <postcondition condition="(from @old in items select @old).Any()">There are items.</postcondition>
+                public static int Max(int[] items) => items.Max();
+
+                /// <postcondition condition="result >= @old">The maximum is not less than the old maximum.</postcondition>
+                public static int Max(int[] items, int @old) => System.Math.Max(items.Max(), @old);
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsResultOfVoidMethodWithParameter()
     {

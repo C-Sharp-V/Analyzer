@@ -177,7 +177,7 @@ internal sealed class InvalidAccessorTests
     [TestCase("public int Count { get; init; }", "set")]
     [TestCase("public int Count { private get; set; }", "get")]
     [TestCase("public int this[int index] { get => index; set { } }", "set")]
-    [TestCase("public int Count { get; set; }", "&#103;et")]
+    [TestCase("public int Count { get; set; }", "&#103;et", TestName = "{m}(CharacterReferenceInGet)")]
     public async Task TestIgnoresValidAttribute(string member, string accessor)
     {
         string Source = $$"""

@@ -34,11 +34,12 @@ public sealed partial class ContractTagAnalyzer
         XmlTextAttributeSyntax Attribute = (XmlTextAttributeSyntax)TagAttribute;
 
         string Text = ContractTag.GetValue(Attribute);
-        ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Attribute.SyntaxTree.Options, consumeFullText: true);
         bool IsPostcondition = tag.Kind == ContractTagKind.Postcondition;
+        ParseOptions Options = IsPostcondition ? GetPostconditionOptions(Attribute.SyntaxTree.Options) : Attribute.SyntaxTree.Options;
+        ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Options, consumeFullText: true);
 
         if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) ||
-            (IsPostcondition && DeclaresResultVariable(Expression)))
+            (IsPostcondition && (DeclaresKeywordVariable(Expression) || HasInvalidOldOperand(Expression))))
         {
             ReportInvalidCondition(context, Attribute, Text, IsPostcondition);
             return;
@@ -62,19 +63,27 @@ public sealed partial class ContractTagAnalyzer
 
         SemanticModel BoundModel = BindConditions(context.SemanticModel, conditionList, invariantList, context.CancellationToken);
         SyntaxNode BoundRoot = BoundModel.SyntaxTree.GetRoot(context.CancellationToken);
-        HashSet<XmlTextAttributeSyntax> ReportedSet = [];
 
-        foreach (ContractCondition Condition in conditionList)
-        {
-            ExpressionSyntax BoundExpression = GetBoundExpression(BoundRoot, Condition.Annotation);
-
-            // A condition checked against several accessors is reported once.
-            if (!IsValidCondition(BoundModel, Condition, BoundExpression, context.CancellationToken) && ReportedSet.Add(Condition.Attribute))
-                ReportInvalidCondition(context, Condition.Attribute, Condition.Text, Condition.IsPostcondition);
-        }
+        // A condition checked against several accessors is reported once.
+        foreach (IGrouping<XmlTextAttributeSyntax, ContractCondition> Group in conditionList.GroupBy(condition => condition.Attribute))
+            ValidateTagConditions(context, BoundModel, BoundRoot, [.. Group]);
 
         foreach (InvariantCondition Invariant in invariantList)
             ValidateInvariant(context, BoundModel, Invariant, GetBoundExpression(BoundRoot, Invariant.Annotation));
+    }
+
+    private static void ValidateTagConditions(SemanticModelAnalysisContext context, SemanticModel boundModel, SyntaxNode boundRoot, List<ContractCondition> conditionList)
+    {
+        ContractCondition FirstCondition = conditionList[0];
+
+        if (!conditionList.All(condition => IsValidCondition(boundModel, condition, GetBoundExpression(boundRoot, condition.Annotation), context.CancellationToken)))
+        {
+            ReportInvalidCondition(context, FirstCondition.Attribute, FirstCondition.Text, FirstCondition.IsPostcondition);
+            return;
+        }
+
+        if (FirstCondition.IsPostcondition)
+            ReportSameOldValues(context, boundModel, FirstCondition, GetBoundExpression(boundRoot, FirstCondition.Annotation), conditionList.All(condition => IsIterator(condition.Member.Symbol)));
     }
 
     private static ExpressionSyntax GetBoundExpression(SyntaxNode boundRoot, SyntaxAnnotation annotation)
@@ -163,9 +172,9 @@ public sealed partial class ContractTagAnalyzer
         return SyntaxFactory.Block(StatementList);
     }
 
-    // As with a variable called field in a property accessor, a variable called result must be declared as @result in a postcondition.
-    private static bool DeclaresResultVariable(ExpressionSyntax expression)
-        => expression.DescendantNodesAndSelf().Any(node => GetDeclaredIdentifier(node).Text == ResultKeyword);
+    // As with a variable called field in a property accessor, a variable called result or old must be declared as @result or @old in a postcondition.
+    private static bool DeclaresKeywordVariable(ExpressionSyntax expression)
+        => expression.DescendantNodesAndSelf().Any(node => GetDeclaredIdentifier(node).Text is ResultKeyword or OldKeyword);
 
     private static SyntaxToken GetDeclaredIdentifier(SyntaxNode node) => node switch
     {
@@ -181,12 +190,16 @@ public sealed partial class ContractTagAnalyzer
 
     private static ExpressionSyntax ReplaceResultKeyword(ExpressionSyntax expression)
     {
-        IEnumerable<IdentifierNameSyntax> KeywordList = expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(IsResultKeyword);
+        IEnumerable<ExpressionSyntax> KeywordList = expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Where(IsResultKeyword);
 
         return expression.ReplaceNodes(KeywordList, (original, _) => CreateReturnValueReference(original));
     }
 
-    private static ExpressionSyntax CreateReturnValueReference(IdentifierNameSyntax keyword)
+    // The C#V compiler parses the keyword as a node of its own, and Roslyn as an identifier.
+    private static bool IsResultKeyword(ExpressionSyntax expression)
+        => expression.IsKind(ResultExpressionKind) || (expression is IdentifierNameSyntax Name && IsResultIdentifier(Name));
+
+    private static ExpressionSyntax CreateReturnValueReference(ExpressionSyntax keyword)
     {
         IdentifierNameSyntax Reference = SyntaxFactory.IdentifierName(ReturnValueVariableName);
 
@@ -197,7 +210,7 @@ public sealed partial class ContractTagAnalyzer
     }
 
     // Roslyn parses result and @result as the same identifier: only the text of the token tells the keyword from the escaped name.
-    private static bool IsResultKeyword(IdentifierNameSyntax name)
+    private static bool IsResultIdentifier(IdentifierNameSyntax name)
         => name.Identifier.Text == ResultKeyword && !IsMemberName(name) && !IsPropertyPatternName(name) && !SyntaxFacts.IsInTypeOnlyContext(name);
 
     // Roslyn parses qualified names only where a type or a namespace is expected, where result is an identifier.
@@ -212,8 +225,8 @@ public sealed partial class ContractTagAnalyzer
     private static bool IsPropertyPatternName(IdentifierNameSyntax name)
         => GetMemberAccessRoot(name).Parent is ExpressionColonSyntax;
 
-    private static bool IsNameOfArgument(IdentifierNameSyntax name)
-        => GetMemberAccessRoot(name).Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Arguments.Count: 1, Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: NameOfKeyword } } } };
+    private static bool IsNameOfArgument(ExpressionSyntax expression)
+        => GetMemberAccessRoot(expression).Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Arguments.Count: 1, Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: NameOfKeyword } } } };
 
     private static ExpressionSyntax GetMemberAccessRoot(ExpressionSyntax expression)
     {

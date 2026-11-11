@@ -15,7 +15,7 @@ C#V provides its own compiler. When the analyzer runs in the context of the C#V 
 The analyzer operates at three levels:
 + On regular C# code by providing extended analysis, such as detecting undocumented exceptions.
 + On regular C# code where the standard Roslyn compiler tolerates elements, such as the `<precondition>` documentation tag, but performs no check on them.
-+ On C#V extensions such as the new `result` keyword and `implies` operator.
++ On C#V extensions such as the new `result` keyword, and the `implies` and `old` operators.
 
 ## Architecture
 
@@ -65,6 +65,7 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV2013](#csv2013-malformed-invariant) | Documentation | Warning | No | All | [CSV2013.md](CSV2013.md)
 [CSV2014](#csv2014-invalid-condition-in-invariant) | Contracts | Warning | No | C#V only | [CSV2014.md](CSV2014.md)
 [CSV2015](#csv2015-invariant-reads-mutable-state) | Contracts | Warning | No | C#V only | [CSV2015.md](CSV2015.md)
+[CSV2016](#csv2016-old-value-is-the-same-as-the-current-value) | Contracts | Warning | No | C#V only | [CSV2016.md](CSV2016.md)
 [CSV2100](#csv2100-contract-tags-out-of-order) | Style | Info | Yes | All | [CSV2100.md](CSV2100.md)
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
@@ -138,7 +139,7 @@ or, on a property or an indexer:
 
 where
 
-`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. Note that as described in that section, the name `result` represents the return value of the method or of the `get` accessor. A constructor, and a `set` or `init` accessor, have no return value. This attribute is required.
+`condition="expr"` is the text of a boolean expression. The given boolean expression must be valid in the context of any client call. This is defined more precisely in the [Condition Validity](#condition-validity) section. Note that as described in that section, the name `result` represents the return value of the method or of the `get` accessor. A constructor, and a `set` or `init` accessor, have no return value. The `old` operator gives the value of an expression on entry to the member, as in `Count == old Count + 1`. This attribute is required.
 
 `accessor="get|set"` selects the accessor of a property or an indexer the postcondition applies to, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. This attribute is optional.
 
@@ -629,7 +630,11 @@ This diagnostic is reported for any `<postcondition>` tag for which the `conditi
 /// <postcondition condition="result is whatever">result must not be null.</postcondition> // CSV2006: Postcondition 'result is whatever' is not a valid condition
 ```
 
-Postconditions can use the `result` keyword for the return value, as described in [Condition Validity](#condition-validity), and are treated slightly differently than preconditions, hence the separate diagnostic.
+```cs
+/// <postcondition condition="Count == old -Count">The count is negated.</postcondition> // CSV2006: Postcondition 'Count == old -Count' is not a valid condition
+```
+
+Postconditions can use the `result` keyword for the return value and the `old` operator for a value on entry, as described in [Condition Validity](#condition-validity), and are treated slightly differently than preconditions, hence the separate diagnostic.
 
 ### CSV2007: `Description should end with a period`
 
@@ -763,6 +768,29 @@ public class PositiveCounter : Counter
 
 Invariants over mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)). Until then, an invariant over such a member can be stated with a property that cannot change, such as a get-only or `init` property.
 
+### CSV2016: `Old value is the same as the current value`
+
+This diagnostic is reported for each `old` operator in a `<postcondition>` tag whose condition is valid, according to the [Condition Validity](#condition-validity) section, when `old e` always has the same value as its operand `e`, so that `old` has no effect and is most likely a mistake. It is reported on the `condition` attribute, once per operator, in source order.
+
+Let's call `M` the code member that the postcondition documents. `old e` has the same value as `e` when one of the following holds, checked in this order, and the message gives the first reason found:
+1. `e` is a constant expression, such as `old 5`, `old (1 + 2)`, `old MaxCount` where `MaxCount` is a `const` field, or `old nameof(Count)`.
+2. `e` is a parameter of `M` passed by value, possibly in parentheses, including the implicit `value` parameter of a `set` or `init` accessor, and the parameters of a primary constructor in its own postconditions. Such a parameter designates its value on entry in a postcondition, even if `M` assigns it, as described in [Parameters][result-spec-parameters] in the `result` keyword specification. A parameter passed with `in`, `ref readonly` or `ref` is not reported, since the variable it references can change during the call. A parameter of a primary constructor used in the postcondition of another member is not a parameter of `M`, and is not reported, since it can be assigned.
+3. `e` is `this` in a class or a record class, possibly in parentheses, since the reference cannot change. `this` in a struct or a record struct is not reported: `old this` is then a copy of the value on entry.
+4. `M` is an iterator, or an `async` iterator that returns `IAsyncEnumerable<T>` or `IAsyncEnumerator<T>`: its postconditions describe the state when the call returns, before its body runs, as described in [Iterators][result-spec-iterators] in the `result` keyword specification. For a property or an indexer, this applies to the postconditions that cover a `get` accessor that is an iterator: those with `accessor="get"`, and those without an `accessor` attribute when the `get` accessor is the only accessor. A method that returns a sequence without being an iterator, as in `return Items.Where(...)`, is not reported. For a partial method, or an accessor of a partial property or indexer, `M` is an iterator when its implementation part is, even if the tag is on the definition part, which has no body.
+
+Only the operand as a whole is considered: `old p.Count`, where `p` is a parameter passed by value, and `old this.Count`, are not reported, since the object they read can change.
+
+When a tag applies to several accessors, the operator is checked against each of them, the `get` accessor first, and is reported once, with the reason found for the first accessor that has one.
+
+```cs
+/// <postcondition condition="Count <= old MaxCount">The count does not exceed the maximum.</postcondition> // CSV2016: 'old MaxCount' in postcondition 'Count <= old MaxCount' is the same as 'MaxCount', which is a constant
+/// <postcondition condition="Count == old count">The count is the given count.</postcondition> // CSV2016: 'old count' in postcondition 'Count == old count' is the same as 'count', which is a parameter passed by value
+/// <postcondition condition="old this != null">The instance exists.</postcondition> // CSV2016: 'old this' in postcondition 'old this != null' is the same as 'this', which is 'this' in a class
+/// <postcondition condition="Count == old Count">The count does not change.</postcondition> // CSV2016: 'old Count' in postcondition 'Count == old Count' is the same as 'Count', since the postconditions of an iterator describe the state when the call returns
+```
+
+In the messages, `old e` and `e` are written as in the `condition` attribute.
+
 ### Malformed Contract Tags
 
 A `<precondition>`, `<postcondition>` or `<invariant>` tag is malformed if one of its required attributes is missing, or if it has an attribute that is not allowed. The required and allowed attributes are stated by [CSV2001](#csv2001-malformed-precondition) for `<precondition>`, by [CSV2005](#csv2005-malformed-postcondition) for `<postcondition>`, and by [CSV2013](#csv2013-malformed-invariant) for `<invariant>`.
@@ -788,7 +816,7 @@ A condition is evaluated by the client of `M`, outside of `M`: before the call f
 To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of `M`. This position is only a way to resolve names: the client uses the symbols found, not the text of `expr`, so the `using` directives of the client do not matter. Being inside `M` gives access to more than a client has, and rules 3 to 7 below remove that access.
 
 The condition is valid if all of the following rules hold:
-1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `implies` are accepted only with the C#V compiler.
+1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `implies` and `old` are accepted only with the C#V compiler. A postcondition is parsed as the C#V compiler parses the condition of a postcondition, where `result` and `old` are keywords. A precondition is parsed as regular code.
 2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration, auto-implemented accessor, or primary constructor), it is bound as if `M` had an empty body. The body of a constructor follows its constructor initializer, if any.
 3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer.
 4. In a precondition, `expr` does not reference an `out` parameter of `M`, since it is not assigned when `M` is called.
@@ -822,19 +850,40 @@ In a postcondition, `result` is a contextual keyword that represents the return 
 
 In a precondition, `result` is not a keyword, and `result` and `@result` are the same identifier.
 
+In a postcondition, `old e` is the value of `e` on entry to `M`, as defined in the [`old` operator specification][old-spec]. Its type is the type of `e`. `old` is the keyword in the positions where `result` is, and `@old` is always an identifier: a parameter of `M`, a member of `C` or a variable called `old` is referenced as `@old`. `old e` binds as `e`, and the rules above apply to the whole condition, including the operand. In addition, the following make the condition invalid:
++ A syntax error, such as `old -x`, `old old x`, or `old` without an operand (rule 1). The operand is a primary expression: an operand that is a unary expression or a cast is written in parentheses, as in `old (-x)`.
++ `result` in the operand, as in `old result` or `old result.Length`, since the return value does not exist on entry, even if `result` is valid elsewhere in the condition.
++ `old e` as the argument of the `nameof` operator, as in `nameof(old Count)`, since `old e` has no name. If `nameof` is a method in scope, it is an ordinary call.
++ Another `old` operator in the operand, as in `old (old x)`.
++ An operand without a natural type, such as `null`, `default`, a collection expression, a target-typed `new()`, a lambda expression or a method group, even one with a natural delegate type, as in `old ((int x) => x)`.
++ An `out` parameter of `M` in the operand, since it is not assigned on entry.
++ A variable declared in `expr` outside the operand and used in the operand, such as a parameter of a lambda, a pattern variable or a range variable of a query expression, as in `items.All(i => old i.Value > 0)`, since it does not exist on entry. A variable declared in the operand itself is valid, as in `old Items.Count(i => i > 0)` or `old (x is int n ? n : 0)`.
++ A declaration of a variable called `old` without `@`, as in `x is int old`, as for `result`.
+
+A valid `old e` that always has the same value as `e` is reported with [CSV2016](#csv2016-old-value-is-the-same-as-the-current-value).
+
+In a precondition, `old` is not a keyword, and `old` and `@old` are the same identifier.
+
+In an editor, the analyzer runs on the editor's own copy of Roslyn, and sees the `build_with_csharpv` property of a project built with the C#V compiler. `result` is still handled as described above, but `old` is an identifier in a postcondition too: a condition that uses the operator, such as `Count == old Count + 1`, has a syntax error and is reported with [CSV2006](#csv2006-invalid-condition-in-postcondition). Such a condition is checked correctly only during the build, where the C#V compiler hosts the analyzer. This is the same limitation as for `implies`, addressed separately ([C-Sharp-V/Analyzer#7](https://github.com/C-Sharp-V/Analyzer/issues/7)).
+
 A condition is checked where it is written, against the code member `M` it documents. For a partial method, a partial constructor, or an accessor of a partial property or indexer, `M` is the part, definition or implementation, that has the tag. The `<inheritdoc>` tag is not resolved: a condition that a method could inherit is not checked against that method.
 
-Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
+Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFactory.ParseExpression`, which checks rule 1. A postcondition is parsed with parse options that have the feature `csharpv-postcondition`, and a precondition without it. With the C#V compiler, `result` is then a `ResultExpressionSyntax` node (kind 9500), and `old e` a `PrefixUnaryExpressionSyntax` of kind `OldExpression` (9502), whose operator token is an `OldKeyword` (8464). Roslyn ignores the feature. The analyzer is compiled against the official Roslyn packages, which don't have these names, and uses the numeric values. It cannot be bound with a speculative semantic model, such as one from `SemanticModel.TryGetSpeculativeSemanticModel`: a speculative model reports no binding error, and cannot bind in a method without a body. Instead, the analyzer binds the conditions in a copy of the syntax tree:
 + The body of each method `M` with conditions to check is replaced by one block per condition: `{ bool temp = expr; }` for a precondition, and `{ T ret = default!; bool temp = expr'; }` for a postcondition, where `T` is the type defined above, `temp` and `ret` are identifiers that don't collide with any name visible to `M`, and `expr'` is `expr` with each `result` keyword replaced by `ret`.
++ The parsed expression is inserted in the copy as a syntax node, never as text: the copy is parsed as regular code, where `old e` does not parse.
++ With the C#V compiler, each `ResultExpressionSyntax` node is replaced by `ret`, and `@result` is an identifier. The compiler reports a `ResultExpressionSyntax` node left in a method body with CS0103.
 + Roslyn does not know the `result` keyword, and parses both `result` and `@result` as identifiers with the value text `result`. The analyzer tells them apart by the token text, which starts with `@` for the escaped form, and replaces only the unescaped simple names described above. The return value cannot be declared as a local called `result`, which would collide with a parameter of `M` called `result` (CS0136).
-+ A declaration of `result` without `@` in a postcondition is found on the syntax of `expr`, before binding: the identifier of a lambda parameter, of a variable designation (pattern variable, `out var`, deconstruction), or of a query clause (`from`, `let`, `join`, `into`).
++ A declaration of `result` or `old` without `@` in a postcondition is found on the syntax of `expr`, before binding: the identifier of a lambda parameter, of a variable designation (pattern variable, `out var`, deconstruction), or of a query clause (`from`, `let`, `join`, `into`). The parser of the C#V compiler accepts these declarations.
++ `result` in the operand of `old`, and an `old` operator in the operand of another, are found on the syntax of `expr`, before `result` is replaced by `ret`: once replaced, `old ret.Length` would bind without error.
 + In the argument of `nameof`, the keyword is replaced by `(ret)` instead of `ret`, since `nameof(ret)` would give the name `ret`. The compiler then reports `nameof((ret))` as an expression that does not have a name (CS8081), and `nameof((ret).Length)` as a sub-expression in an argument to `nameof` (CS8082), as it does for `field`. If `nameof` is a method in scope, `nameof((ret))` is an ordinary call and nothing is reported.
 + When `M` returns `void`, `Task` or `ValueTask`, or has no return value, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
 + Diagnostics show the text of `expr` as written in the `condition` attribute, not `expr'`.
 + A method without a body is given one, and its `abstract` or `extern` modifier is removed. The body of a constructor is replaced in the same way, and its constructor initializer is kept.
 + The conditions of a primary constructor, and those of an accessor, are bound in a synthetic method added to `C`, whose body is made of the blocks above, since their code member cannot be given a body without changing `C`: an explicit constructor must chain to the primary constructor (CS8862), and an auto-implemented accessor with a body changes the property. The synthetic method has a name that does not collide with any name visible to `M`, and is static if the property or the indexer is static. Its parameters are those of the primary constructor or of the accessor, including `value`, with the type of the property, for a `set` or `init` accessor. Its return type is the type of the property for a `get` accessor, and `void` otherwise. Its parameters hide the parameters of the primary constructor, as the parameters of `M` would. The rules are checked against `M`, not against the synthetic method.
 + The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 8. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
-+ Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax.
++ The C#V compiler binds `old e` as `e`, and exposes it as an `IUnaryOperation` of kind `UnaryOperatorKind.Old`, whose numeric value is `0x100`. It reports an operand without a natural type with CS8310, or with CS9176 for a collection expression, an error of rule 2.
++ Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax. The rules of `old` that need symbols are checked on the bound expression: an `out` parameter used in the operand, and a local, a parameter or a range variable used in the operand whose declaration is in `expr` but outside the operand. CS0269 cannot be used for an `out` parameter in the operand: the compiler reports an unassigned variable only where it is first used, which can be outside the operand, as in `count == old count`. The compiler reports `nameof(old e)` with CS8081, an error of rule 2.
++ [CSV2016](#csv2016-old-value-is-the-same-as-the-current-value) is checked on the operations of the bound expression of a valid condition: the operand of each `IUnaryOperation` of kind `Old`, with its parentheses removed, has a constant value, is an `IParameterReferenceOperation` of a parameter passed by value of `M`, or of the synthetic method that stands for `M`, or is an `IInstanceReferenceOperation` of a class type. Whether `M` is an iterator is read from its symbol, or from the symbol of its implementation part for a partial definition.
 
 The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
 
@@ -942,3 +991,6 @@ In this version, the condition of an `<invariant>` tag reads only state that doe
 [data-model-spec]: https://github.com/C-Sharp-V/DataModel/blob/master/Doc/DataModel-Specification.md
 [contract-catalog-spec]: https://github.com/C-Sharp-V/contractCatalog/blob/master/Doc/ContractCatalog-Specification.md
 [csharp-definition-annex-d]: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/documentation-comments
+[old-spec]: https://github.com/C-Sharp-V/roslyn/blob/csharpv/main/C-Sharp-V/Doc/OldOperator-Specification.md
+[result-spec-parameters]: https://github.com/C-Sharp-V/roslyn/blob/csharpv/main/C-Sharp-V/Doc/ResultKeyword-Specification.md#parameters
+[result-spec-iterators]: https://github.com/C-Sharp-V/roslyn/blob/csharpv/main/C-Sharp-V/Doc/ResultKeyword-Specification.md#iterators

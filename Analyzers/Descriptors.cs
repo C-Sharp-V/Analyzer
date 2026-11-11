@@ -313,4 +313,17 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "The condition of an <invariant> tag uses, through this, a member that can change after the construction of the instance, or a static member that can change. In this version, an invariant reads only const and readonly fields, and properties without a set accessor whose get accessor has no body.",
         helpLinkUri: $"{HelpLinkBase}CSV2015.md");
+
+    /// <summary>
+    /// The descriptor of CSV2016, an <c>old</c> operator whose value is always the same as the value of its operand.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SameOldValue = new(
+        "CSV2016",
+        LocalizedText.Create(nameof(Resources.CSV2016Title)),
+        LocalizedText.Create(nameof(Resources.CSV2016Message)),
+        ContractsCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The operand of an old operator in a <postcondition> tag always has the same value on entry and on exit: it is a constant, a parameter passed by value, or this in a class, or the postcondition is that of an iterator, which describes the state when the call returns. The old operator has no effect, and is most likely a mistake.",
+        helpLinkUri: $"{HelpLinkBase}CSV2016.md");
 }

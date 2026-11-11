@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c>, <c>&lt;nothrow&gt;</c> and <c>&lt;invariant&gt;</c> tags, and in the <c>accessor</c> attribute of the contract tags and of <c>&lt;exception&gt;</c> tags (CSV2000 to CSV2015).
+/// Reports problems in <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c>, <c>&lt;nothrow&gt;</c> and <c>&lt;invariant&gt;</c> tags, and in the <c>accessor</c> attribute of the contract tags and of <c>&lt;exception&gt;</c> tags (CSV2000 to CSV2016).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
@@ -33,6 +33,7 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
         Descriptors.MalformedInvariant,
         Descriptors.InvalidInvariantCondition,
         Descriptors.InvariantReadsMutableState,
+        Descriptors.SameOldValue,
     ];
 
     /// <inheritdoc/>

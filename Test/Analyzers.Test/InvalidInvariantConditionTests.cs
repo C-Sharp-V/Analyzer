@@ -32,6 +32,23 @@ internal sealed class InvalidInvariantConditionTests
     }
 
     [Test]
+    public async Task TestIgnoresMemberNamedOld()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <invariant condition="old >= 0 &amp;&amp; @old >= 0">The old count is not negative.</invariant>
+            public class Reader
+            {
+                /// <summary>Gets the old number of records read.</summary>
+                public int old { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestReportsUnparsableExpression()
     {
         const string Source = """

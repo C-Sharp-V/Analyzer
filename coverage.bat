@@ -7,11 +7,14 @@ call "%~dp0..\..\Certification\set_tokens.bat"
 set PROJECTNAME=Analyzers
 set TOKEN=%CSHARPV_ANALYZER_CODECOV_TOKEN%
 set TESTPROJECTNAME=%PROJECTNAME%.Test
+set CSHARPVTESTPROJECTNAME=%PROJECTNAME%.CSharpV.Test
 set PLATFORM=x64
 set CONFIGURATION=Debug
 set FRAMEWORK=net10.0
 set RESULTFILENAME=Coverage-%PROJECTNAME%.xml
 set RESULTFILEPATH="%~dp0Test\%TESTPROJECTNAME%\bin\%PLATFORM%\%CONFIGURATION%\%FRAMEWORK%\%RESULTFILENAME%"
+set CSHARPVRESULTFILENAME=Coverage-%PROJECTNAME%.CSharpV.xml
+set CSHARPVRESULTFILEPATH="%~dp0Test\%CSHARPVTESTPROJECTNAME%\bin\%PLATFORM%\%CONFIGURATION%\%FRAMEWORK%\%CSHARPVRESULTFILENAME%"
 
 set REPORTGENERATOR_VERSION=5.4.1
 set REPORTGENERATOR=ReportGenerator.%REPORTGENERATOR_VERSION%
@@ -26,17 +29,24 @@ if not exist %REPORTGENERATOR_EXE% goto error_console2
 if exist ".\Test\%TESTPROJECTNAME%\publish" rd /S /Q ".\Test\%TESTPROJECTNAME%\publish"
 
 dotnet build ./Test/%TESTPROJECTNAME% /p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK%
+dotnet build ./Test/%CSHARPVTESTPROJECTNAME% /p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK%
 
 if exist .\Test\%TESTPROJECTNAME%\*.log del .\Test\%TESTPROJECTNAME%\*.log
+if exist .\Test\%CSHARPVTESTPROJECTNAME%\*.log del .\Test\%CSHARPVTESTPROJECTNAME%\*.log
 if exist %RESULTFILEPATH% del %RESULTFILEPATH%
+if exist %CSHARPVRESULTFILEPATH% del %CSHARPVRESULTFILEPATH%
 
-dotnet test --output Detailed --coverage --coverage-output-format cobertura --coverage-output %RESULTFILEPATH%
+rem Each test project writes its own report, since both cannot write the same file. The reports are merged below.
+dotnet test --project ./Test/%TESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %RESULTFILEPATH%
+dotnet test --project ./Test/%CSHARPVTESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %CSHARPVRESULTFILEPATH%
 
 if not exist %RESULTFILEPATH% goto end
-%REPORTGENERATOR_EXE% -reports:%RESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
+if not exist %CSHARPVRESULTFILEPATH% goto end
+%REPORTGENERATOR_EXE% -reports:%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
 if exist .\CoverageReports\Summary.txt findstr /C:"coverage: " .\CoverageReports\Summary.txt
 
-rem dotnet stryker --test-project ".\Test\%TESTPROJECTNAME%\%TESTPROJECTNAME%.csproj" --config-file ".\Test\%TESTPROJECTNAME%\stryker-config.json" --configuration:%CONFIGURATION% --output ".\Test\%TESTPROJECTNAME%"
+rem Both test projects run in the same session, so that a mutant counts as killed when the tests of either compiler kill it.
+dotnet stryker --test-project ".\Test\%TESTPROJECTNAME%\%TESTPROJECTNAME%.csproj" --test-project ".\Test\%CSHARPVTESTPROJECTNAME%\%CSHARPVTESTPROJECTNAME%.csproj" --config-file ".\Test\%TESTPROJECTNAME%\stryker-config.json" --configuration:%CONFIGURATION% --output ".\Test\%TESTPROJECTNAME%"
 if exist .\Test\%TESTPROJECTNAME%\.gitignore del .\Test\%TESTPROJECTNAME%\.gitignore
 
 goto end

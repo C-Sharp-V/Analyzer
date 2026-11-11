@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFrameworks>net10.0</TargetFrameworks>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <Platforms>x64</Platforms>
+        <IsTestProject>true</IsTestProject>
+        <EnableNUnitRunner>true</EnableNUnitRunner>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+
+        <AssemblyName>CSharpV.Analyzers.CSharpV.Test</AssemblyName>
+        <RootNamespace>CSharpV.Analyzers.Test</RootNamespace>
+        <NeutralLanguage>en-US</NeutralLanguage>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <EnableNETAnalyzers>true</EnableNETAnalyzers>
+        <AnalysisLevel>latest-all</AnalysisLevel>
+        <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+        <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="..\..\.editorconfig" Link=".editorconfig" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="dlebansais.IDisposableAnalyzers" Version="4.0.8.17">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="dlebansais.CSharpLatest" Version="3.1.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="NUnit.Analyzers" Version="4.15.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="PolySharp" Version="1.16.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+        <PackageReference Include="NUnit" Version="5.0.0" />
+        <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
+    </ItemGroup>
+
+    <!-- The C#V compiler hosts the analyzer in these tests: its assemblies are referenced from the toolset package, whose build files are excluded so that the project itself is built by the regular compiler. -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Net.Compilers.Toolset" Version="5.7.0.5-dev" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+        <Reference Include="Microsoft.CodeAnalysis" HintPath="$(PkgMicrosoft_Net_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.dll" />
+        <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(PkgMicrosoft_Net_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.CSharp.dll" />
+    </ItemGroup>
+
+    <!-- The reference assembly of .NET Standard 2.0, for the tests of a compilation without ValueTask. -->
+    <ItemGroup>
+        <PackageDownload Include="NETStandard.Library" Version="[2.0.3]" />
+        <None Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))netstandard.library\2.0.3\build\netstandard2.0\ref\netstandard.dll" Link="References\netstandard2.0\netstandard.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    </ItemGroup>
+
+    <!-- The tests of conditions without the old operator run with both compilers. -->
+    <ItemGroup>
+        <Compile Include="..\Analyzers.Test\DictionaryOptions.cs" Link="DictionaryOptions.cs" />
+        <Compile Include="..\Analyzers.Test\GlobalOptionsProvider.cs" Link="GlobalOptionsProvider.cs" />
+        <Compile Include="..\Analyzers.Test\InvalidInvariantConditionTests.cs" Link="InvalidInvariantConditionTests.cs" />
+        <Compile Include="..\Analyzers.Test\InvalidPostconditionConditionTests.cs" Link="InvalidPostconditionConditionTests.cs" />
+        <Compile Include="..\Analyzers.Test\InvalidPreconditionConditionTests.cs" Link="InvalidPreconditionConditionTests.cs" />
+        <Compile Include="..\Analyzers.Test\InvariantMutableStateTests.cs" Link="InvariantMutableStateTests.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Analyzers\Analyzers.csproj" Aliases="Analyzers" />
+    </ItemGroup>
+
+</Project>

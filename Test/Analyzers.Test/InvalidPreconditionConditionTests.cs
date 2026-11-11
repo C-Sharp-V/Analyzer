@@ -116,6 +116,24 @@ internal sealed class InvalidPreconditionConditionTests
     }
 
     [Test]
+    public async Task TestIgnoresParameterNamedOld()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Records
+            {
+                /// <precondition condition="old >= 0 &amp;&amp; @old >= 0" cref="System.ArgumentOutOfRangeException">The old count must not be negative.</precondition>
+                public static void ReadRecords(int old)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task TestIgnoresStandardCompiler()
     {
         const string Source = """

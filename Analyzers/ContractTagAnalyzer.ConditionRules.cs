@@ -26,6 +26,7 @@ public sealed partial class ContractTagAnalyzer
         bool IsConstructorPrecondition = condition.Member.Kind == CodeMemberKind.Constructor && !condition.IsPostcondition;
 
         return !HasBindingError(model, expression, condition.IsPostcondition, cancellationToken) &&
+               !UsesVariableMissingOnEntry(model, expression, cancellationToken) &&
                !expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax) &&
                !ReferencesInaccessibleSymbol(model, expression, MethodSymbol, condition.Member.Symbol, condition.IsPostcondition, cancellationToken) &&
                !AccessesProtectedMemberOutsideThis(Operation) &&
