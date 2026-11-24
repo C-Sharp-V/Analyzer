@@ -76,7 +76,7 @@ The titles and messages of the diagnostics, and the title of the code fix, are r
 
 ## Data Model
 
-All classes representing objects manipulated by the analyzer are imported from the data model package, specified in [this document][data-model-spec]. The analyzer requires version 3.0.0 or later, the first one with property contracts, and bundles it as described in the [Architecture](#architecture) section.
+All classes representing objects manipulated by the analyzer are imported from the data model package, specified in [this document][data-model-spec]. The analyzer requires version 7.0.0 or later, the first one with the `ThrowBehavior` member of member contracts and with contracts that complete an inherited contract, and bundles it as described in the [Architecture](#architecture) section.
 
 ## New Tags
 
@@ -87,6 +87,8 @@ The `<precondition>`, `<postcondition>` and `<nothrow>` tags, called contract ta
 The contract tags of a property or an indexer apply to its accessors, as described in the [Contract Tags On Properties And Indexers](#contract-tags-on-properties-and-indexers) section. In this specification, the *code member* of a contract tag is the member whose contract it states: the method, the constructor, or each accessor the tag applies to.
 
 The `<invariant>` tag is not a contract tag: it applies to a type, and states a property of its instances, as described in [The `<invariant>` Tag](#the-invariant-tag) section. In the documentation comment of a type that has a primary constructor, it applies to the type, while the contract tags apply to the primary constructor.
+
+The `<unverified>` tag is not a contract tag either: it excludes a type or a member from the verification, as described in [The `<unverified>` Tag](#the-unverified-tag) section.
 
 ### The `<precondition>` Tag
 
@@ -164,7 +166,7 @@ public class MoreMath
 
 ### The `<nothrow>` Tag
 
-This tag declares that a method, a constructor or an accessor throws no exception other than those of its preconditions. It sets the `NoThrow` member of the contract of the code member, as specified in the [Data Model][data-model-spec].
+This tag declares that a method, a constructor or an accessor throws no exception other than those of its preconditions. It sets the `ThrowBehavior` member of the contract of the code member to `ThrowBehavior.NoThrow`, as specified in the [Data Model][data-model-spec].
 
 Syntax:
 
@@ -227,6 +229,34 @@ Example:
 public record AssemblyContract(string Name, ImmutableArray<NamespaceContract> Namespaces)
 {
     public ImmutableArray<NamespaceContract> Namespaces { get; init => field = value.IsDefault ? [] : value; } = Namespaces.IsDefault ? [] : Namespaces;
+}
+```
+
+### The `<unverified>` Tag
+
+This tag excludes a type or a member from the verification of the code contracts, and describes why.
+
+Syntax:
+
+`<unverified>description</unverified>`
+
+or, without a description:
+
+`<unverified/>`
+
+where `description` is a free text that explains why the type or the member is not verified. It is not parsed or interpreted.
+
+The tag can be put in the documentation comment of a type, of a method or of a property. An excluded type or member is not translated for the verification: the code that uses it is verified against its declaration and its contract tags, which are trusted. Its `<precondition>` tags remain obligations of its callers, its `<postcondition>` tags become assumptions that nothing proves, and its `<nothrow>` tag is honored. For a partial type, the tag on one of its parts excludes the whole type, and the types nested in an excluded type are excluded too. The rules that decide which types and members can be excluded, and how they are declared, are those of the Unverified Code section of the CAWD Translation Library specification.
+
+The tag doesn't change the code contract of the type or the member, and the analyzer checks the contract tags of an excluded member as those of any other member. The diagnostics of the tag itself, such as a misplaced or duplicated tag, are a future feature: in this version, the analyzer doesn't report anything about it.
+
+Example:
+
+```cs
+/// <summary>Converts a condition source to and from JSON.</summary>
+/// <unverified>Only called by the System.Text.Json source generator.</unverified>
+internal sealed class ConditionSourceJsonConverter : JsonConverter<ConditionSource>
+{
 }
 ```
 
@@ -441,8 +471,8 @@ A local function or a lambda is treated as a `private` member. A delegate invoca
 
 It checks all `<exception>` documentation tags in a method and for each of them makes sure that one of these conditions holds true:
 + There is a call to a member that is not `private`. In this case:
-  * The analyzer uses the contract catalog to find the member contract. If the contract is found and its `NoThrow` member is `true`, the member can only throw the exceptions of its preconditions: if the exception is not one of them, the analyzer assumes the member cannot throw it. If the contract has an `InheritDoc` member, the analyzer follows it to the inherited contract.
-  * Otherwise, the member could throw the exception, and that's all we need to know. This includes a contract whose `NoThrow` member is `false`, since its list of exceptions is not necessarily exhaustive, as stated in the [Data Model][data-model-spec].
+  * The analyzer uses the contract catalog to find the member contract, and uses its effective contract, as specified in the [Effective Contracts](#effective-contracts) section. If the contract is found and the `ThrowBehavior` member of its effective contract is `ThrowBehavior.NoThrow`, the member can only throw the exceptions of the preconditions of its effective contract: if the exception is not one of them, the analyzer assumes the member cannot throw it.
+  * Otherwise, the member could throw the exception, and that's all we need to know. This includes an effective contract whose `ThrowBehavior` member is `ThrowBehavior.Unspecified` or `ThrowBehavior.MayThrow`, since its list of exceptions is not necessarily exhaustive, as stated in the [Data Model][data-model-spec].
 + There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively).
 + The method contains a `throw` statement or expression, or other elements that can throw it:
   * Division and remainder (`/`, `%`, `/=`, `%=`) with an integral or `decimal` divisor (`DivideByZeroException`), unless the divisor is a constant other than zero. Floating-point division does not throw.
@@ -475,9 +505,20 @@ An `<exception cref="System.Exception">` tag is ignored: this rule does not chec
 
 The contract of a member is looked up with the name and version of the referenced assembly that contains it, and the documentation comment ID of the member. If the catalog doesn't have contracts for that exact version of the assembly, the analyzer uses the closest lower version it has or, if there is none, the closest higher version.
 
-The contract of an accessor is found in the contract of its property or indexer, looked up with the documentation comment ID of the property (`P:`), in the same way:
-+ If the property contract has an `InheritDoc` member, the analyzer follows it to the inherited property contract, for both accessors. When it names no member, the inherited property is the property that the property overrides or, otherwise, the interface property that it implements. When it names a member that is not a property, the contract is not found.
-+ Otherwise, the contract of a `get` accessor is the `GetterContract` member, and the contract of a `set` or `init` accessor is the `SetterContract` member. If that member is `null`, the contract of the accessor is not found. Otherwise, it is used as the contract of a method above: if its `NoThrow` member is `true`, the accessor can only throw the exceptions of its preconditions.
+The contract of an accessor is found in the contract of its property or indexer, looked up with the documentation comment ID of the property (`P:`), in the same way. The contract of a `get` accessor is the `GetterContract` member, and the contract of a `set` or `init` accessor is the `SetterContract` member. If the `InheritDoc` member of the property contract is `null` and the member for the accessor is `null` as well, the contract of the accessor is not found. Otherwise, the effective contract of the accessor is obtained as specified in the [Effective Contracts](#effective-contracts) section, and used as the contract of a method above: if its `ThrowBehavior` member is `ThrowBehavior.NoThrow`, the accessor can only throw the exceptions of its preconditions.
+
+#### Effective Contracts
+
+A member contract found in the contract catalog can complete the contract of an inherited member, as specified in the *Inherited Contracts* section of the [Data Model][data-model-spec]. The analyzer computes the effective contract of a method, or of an accessor, as follows:
++ If the method contract or property contract has no `InheritDoc` member, the effective contract is its own contract: the `Contract` member of a method contract, or the accessor contract of a property contract.
++ Otherwise, the analyzer finds the inherited member. When `InheritDoc` names no member, the inherited member is the member that the member overrides or, otherwise, the interface member that it implements. When it names a member, it is that member, and it must be of the same kind: a method for a method contract, and a property or an indexer for a property contract. The analyzer then looks up the contract of the inherited member in the contract catalog, and computes its effective contract recursively. The effective contract of the member combines this inherited contract with the member's own contract, its local contract, as specified in the [Data Model][data-model-spec]. For an accessor, both are the contracts of the same accessor.
++ If the inherited member is not found, is not of the same kind, has no contract in the catalog, or has already been met while computing the same effective contract, which happens with a cycle, the contract is not found. The analyzer does not use the local contract alone, since it only completes a contract that is unknown.
+
+For this rule, the local contract matters in two ways:
++ `ThrowBehavior`: `ThrowBehavior.NoThrow` or `ThrowBehavior.MayThrow` in the local contract decides, and `ThrowBehavior.Unspecified` lets the inherited contract decide.
++ Preconditions: if the local contract has at least one precondition, the preconditions of the effective contract are those of the local contract, which replace the inherited ones. Otherwise, they are those of the inherited contract. The exceptions that the member can throw are those of the preconditions of the effective contract.
+
+The conditions themselves are not used by this rule, so the analyzer does not need to match the parameters of the two members. As a consequence, the exception of a precondition that always holds, such as one whose condition is `true` and that only erases the inherited preconditions, is still counted as an exception the member can throw.
 
 Calls to a non-private member not found in the contract catalog prevent reporting this diagnostic. This is intended, to avoid false positives. The analysis can be refined in a future version.
 
@@ -964,7 +1005,7 @@ The method can be proven not to throw if every element of its code that can thro
 + The elements that can throw listed in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), except the access to a static member of the type that contains the method, or of one of its base types, which are already initialized when the method runs.
 + Pointer operations in unsafe code, which [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) treats as not throwing, can throw here. They prevent reporting the diagnostic.
 + The calls, as defined in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw). A call is proven not to throw if it is a call to:
-  * A member of a referenced assembly whose contract in the contract catalog has its `NoThrow` member set to `true`, following `InheritDoc` as in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw).
+  * A member of a referenced assembly whose effective contract, obtained from the contract catalog as in the [Effective Contracts](#effective-contracts) section, has its `ThrowBehavior` member set to `ThrowBehavior.NoThrow`.
   * A member of the compilation that has a `<nothrow>` tag and no `<exception>` tag.
   * A `private` member of the compilation without a `<nothrow>` tag, a local function or a lambda, that is proven not to throw with the rules of this section, recursively. Such a member that is an `async` method or an iterator is not proven not to throw. The rest of the documentation of such a member does not matter. As in [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), any member already encountered is treated as not throwing. Unlike [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw), a member at the depth limit of 64 is treated as throwing, since nothing is proven about it.
   * A delegate or function pointer invocation, and a call to any other member, are not proven not to throw.
