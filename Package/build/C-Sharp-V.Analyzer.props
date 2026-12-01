@@ -1,0 +1,12 @@
+<Project>
+
+    <!-- Adds the trigger file in design-time builds of Visual Studio only, so that the code contracts are verified in the background by the IDE, and by neither a build nor a tool such as dotnet format. -->
+    <Target Name="CawdAddTriggerFile"
+            BeforeTargets="CoreCompile"
+            Condition="'$(DesignTimeBuild)' == 'true' and '$(BuildingInsideVisualStudio)' == 'true' and '$(CawdBackgroundVerify)' != 'false'">
+        <ItemGroup>
+            <AdditionalFiles Include="$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'cawd.trigger'))" Visible="false" />
+        </ItemGroup>
+    </Target>
+
+</Project>

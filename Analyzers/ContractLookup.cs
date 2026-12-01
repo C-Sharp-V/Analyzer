@@ -35,16 +35,33 @@ internal static class ContractLookup
             : TryGetMethodExceptions(compilation, Method, out exceptionList);
     }
 
+    /// <summary>
+    /// Completes an inherited contract with a local contract, as far as the exceptions that the member can throw are concerned.
+    /// The postconditions and the exceptions other than those of preconditions are not combined.
+    /// </summary>
+    /// <param name="local">The local contract.</param>
+    /// <param name="inherited">The inherited contract.</param>
+    /// <returns>The contract with the preconditions and the throw behavior of the effective contract.</returns>
+    internal static MemberContract Complete(MemberContract local, MemberContract inherited)
+        => local with
+        {
+            Preconditions = local.Preconditions.IsEmpty ? inherited.Preconditions : local.Preconditions,
+            ThrowBehavior = local.ThrowBehavior == ThrowBehavior.Unspecified ? inherited.ThrowBehavior : local.ThrowBehavior,
+        };
+
     private static bool TryGetMethodExceptions(Compilation compilation, IMethodSymbol method, out ImmutableArray<FullTypeName> exceptionList)
     {
         exceptionList = [];
         HashSet<string> VisitedSet = [];
+        MemberContract Effective = MemberContract.Empty;
         IMethodSymbol? Current = method;
 
         while (Current is not null && TryGetMethodContract(Current, VisitedSet, out MethodContract Entry))
         {
+            Effective = Complete(Effective, Entry.Contract);
+
             if (Entry.InheritDoc is null)
-                return TryGetExceptionList(Entry.Contract, out exceptionList);
+                return TryGetExceptionList(Effective, out exceptionList);
 
             Current = Entry.InheritDoc == FullMemberName.Empty
                 ? GetInheritedMethod(Current)
@@ -58,16 +75,17 @@ internal static class ContractLookup
     {
         exceptionList = [];
         HashSet<string> VisitedSet = [];
+        MemberContract Effective = MemberContract.Empty;
         IPropertySymbol? Current = property;
 
         while (Current is not null && TryGetPropertyContract(Current, VisitedSet, out PropertyContract Entry))
         {
+            MemberContract? Contract = isGetter ? Entry.GetterContract : Entry.SetterContract;
+            Effective = Complete(Effective, Contract ?? MemberContract.Empty);
+
+            // A property contract that inherits nothing and has no contract for the accessor says nothing about it.
             if (Entry.InheritDoc is null)
-            {
-                // A property contract without a contract for the accessor says nothing about it.
-                MemberContract? Contract = isGetter ? Entry.GetterContract : Entry.SetterContract;
-                return Contract is not null && TryGetExceptionList(Contract, out exceptionList);
-            }
+                return Contract is not null && TryGetExceptionList(Effective, out exceptionList);
 
             Current = Entry.InheritDoc == FullMemberName.Empty
                 ? GetInheritedProperty(Current)
@@ -82,10 +100,10 @@ internal static class ContractLookup
         exceptionList = [];
 
         // Only a contract that states the member throws nothing else lists all the exceptions it can throw.
-        if (!contract.NoThrow)
+        if (contract.ThrowBehavior != ThrowBehavior.NoThrow)
             return false;
 
-        exceptionList = [.. contract.Preconditions.Select(precondition => precondition.Exception), .. contract.Exceptions];
+        exceptionList = [.. contract.Preconditions.Select(precondition => precondition.Exception)];
         return true;
     }
 

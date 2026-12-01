@@ -49,6 +49,7 @@
 
     <!-- Like the analyzer package, the extension doesn't bundle assemblies that Visual Studio provides. -->
     <ItemGroup>
+        <SuppressFromVsix Include="System.Text.Encoding.CodePages.dll" />
         <SuppressFromVsix Include="System.Text.Encodings.Web.dll" />
     </ItemGroup>
 

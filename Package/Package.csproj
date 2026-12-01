@@ -19,7 +19,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-        <PackageVersion>2.0.2</PackageVersion>
+        <PackageVersion>2.1.0</PackageVersion>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
@@ -44,10 +44,12 @@
 
     <!-- The same versions as in Analyzers.csproj, so that the bundled assemblies are the ones the analyzer was built with. -->
     <ItemGroup>
-        <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="3.0.2" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.ContractCatalog" Version="3.0.2" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.DataModel-Debug" Version="5.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.DataModel" Version="5.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.CawdAnalyzer-Debug" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.CawdAnalyzer" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="4.0.1" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.ContractCatalog" Version="4.0.1" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel-Debug" Version="7.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel" Version="7.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
     </ItemGroup>
 
     <Target Name="_AddAnalyzersToOutput">
@@ -56,11 +58,15 @@
             <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)fr\CSharpV.Analyzers.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
             <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)fr\CSharpV.CodeFixes.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.CawdAnalyzer.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.CawdInterface.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/cs" />
+            <!-- NuGet imports only a file named after the package. -->
+            <TfmSpecificPackageFile Include="build\C-Sharp-V.Analyzer.props" PackagePath="build/$(PackageId).props" />
             <TfmSpecificPackageFile Include="package-icon.png" PackagePath="" />
             <TfmSpecificPackageFile Include="README-short.md" PackagePath="" />
         </ItemGroup>

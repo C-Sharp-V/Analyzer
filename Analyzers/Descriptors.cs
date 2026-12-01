@@ -326,4 +326,17 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "The operand of an old operator in a <postcondition> tag always has the same value on entry and on exit: it is a constant, a parameter passed by value, or this in a class, or the postcondition is that of an iterator, which describes the state when the call returns. The old operator has no effect, and is most likely a mistake.",
         helpLinkUri: $"{HelpLinkBase}CSV2016.md");
+
+    /// <summary>
+    /// The descriptor of CSV3000, an error found by the verification of the code contracts in the background.
+    /// </summary>
+    public static readonly DiagnosticDescriptor CodeContractError = new(
+        "CSV3000",
+        LocalizedText.Create(nameof(Resources.CSV3000Title)),
+        LocalizedText.Create(nameof(Resources.CSV3000Message)),
+        ContractsCategory,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The verification of the code contracts in the background found an error, such as a contract that could not be proved, or a feature that the verification does not support.",
+        helpLinkUri: $"{HelpLinkBase}CSV3000.md");
 }

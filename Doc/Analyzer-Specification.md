@@ -12,20 +12,21 @@ The role of the analyzer is to detect and report these errors as soon as possibl
 
 C#V provides its own compiler. When the analyzer runs in the context of the C#V compiler some diagnostics are enabled. Otherwise, they are disabled because the standard compiler does not support the feature associated with the diagnostic.
 
-The analyzer operates at three levels:
+The analyzer operates at four levels:
 + On regular C# code by providing extended analysis, such as detecting undocumented exceptions.
 + On regular C# code where the standard Roslyn compiler tolerates elements, such as the `<precondition>` documentation tag, but performs no check on them.
 + On C#V extensions such as the new `result` keyword, and the `implies` and `old` operators.
++ On the code contracts themselves, in the IDE, by reporting the errors found when they are verified in the background.
 
 ## Architecture
 
 The analyzer is a regular Roslyn analyzer, with an assembly to analyze the code, and another to provide code fixes.
 
-The analyzer requires the project to set `GenerateDocumentationFile` to `true`. All diagnostics except [CSV1003](#csv1003-local-variable-result-is-not-the-return-value) and [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) examine documentation comments, which the compiler parses as XML only when this property is set. Otherwise, the compiler treats them as regular comments, and these diagnostics report nothing. With the C#V compiler, [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) warns that the property is not set.
+The analyzer requires the project to set `GenerateDocumentationFile` to `true`. All diagnostics except [CSV1003](#csv1003-local-variable-result-is-not-the-return-value), [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) and [CSV3000](#csv3000-code-contract-error) examine documentation comments, which the compiler parses as XML only when this property is set. Otherwise, the compiler treats them as regular comments, and these diagnostics report nothing. The verification reported by [CSV3000](#csv3000-code-contract-error) reads the contracts from documentation comments too, and then runs without them. With the C#V compiler, [CSV1004](#csv1004-the-cv-compiler-requires-generatedocumentationfile) warns that the property is not set.
 
 To be able to run diagnostics, the analyzer requires code contract files, available in the [Contract Catalog][contract-catalog-spec] package. The content of these files is embedded in the catalog assembly, so that no access to file is necessary.
 
-The compiler loads the dependencies of an analyzer only from the files passed to it as analyzers, never from the dependencies of the analyzer package or from the references of the project. The analyzer package therefore bundles, in its `analyzers/dotnet/cs` folder, the catalog assemblies and their dependencies: `CSharpV.ContractCatalog`, `CSharpV.ContractCatalog.ReaderWriter`, `CSharpV.DataModel`, `CSharpV.DataModelExtensions` and `Microsoft.Bcl.HashCode`. Assemblies provided by the compiler, such as `System.Collections.Immutable` and `System.Text.Json`, are not bundled.
+The compiler loads the dependencies of an analyzer only from the files passed to it as analyzers, never from the dependencies of the analyzer package or from the references of the project. The analyzer package therefore bundles, in its `analyzers/dotnet/cs` folder, the catalog assemblies and their dependencies: `CSharpV.ContractCatalog`, `CSharpV.ContractCatalog.ReaderWriter`, `CSharpV.DataModel`, `CSharpV.DataModelExtensions` and `Microsoft.Bcl.HashCode`. It also bundles the CAWD analyzer library and the CAWD interface library it uses, described in the [Verification In The Background](#verification-in-the-background) section: `CSharpV.CawdAnalyzer` and `CSharpV.CawdInterface`. Assemblies provided by the compiler, such as `System.Collections.Immutable`, `System.Memory` and `System.Text.Json`, are not bundled.
 
 To use a more recent catalog without a new version of the analyzer, a project references the `C-Sharp-V.ContractCatalog.Analyzer` package, which contains the same assemblies in its own `analyzers/dotnet/cs` folder. When several versions of an assembly are passed to the compiler as analyzer files, the compiler loads the highest version for all analyzers, so the analyzer uses the most recent catalog available. This requires that:
 + The catalog assemblies and their dependencies stay backward compatible within a major version.
@@ -67,12 +68,11 @@ Diagnostic | Category | Severity | Code fix | Compilers | Help
 [CSV2015](#csv2015-invariant-reads-mutable-state) | Contracts | Warning | No | C#V only | [CSV2015.md](CSV2015.md)
 [CSV2016](#csv2016-old-value-is-the-same-as-the-current-value) | Contracts | Warning | No | C#V only | [CSV2016.md](CSV2016.md)
 [CSV2100](#csv2100-contract-tags-out-of-order) | Style | Info | Yes | All | [CSV2100.md](CSV2100.md)
+[CSV3000](#csv3000-code-contract-error) | Contracts | Warning | No | All | [CSV3000.md](CSV3000.md)
 
 Each diagnostic has a help page in the `Doc` folder, named after its ID, such as [CSV1000.md](CSV1000.md). The page summarizes the section of this specification that describes the diagnostic, without the detailed rules, and explains how to fix it. Each descriptor sets `helpLinkUri` to the address of its page, `https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/` followed by the name of the page, so that the diagnostic ID shown in the Visual Studio Error List is a link to the page. The repository is private for now: the link will open for users once the pages are made public.
 
 The titles and messages of the diagnostics, and the title of the code fix, are read from resource files, so that Visual Studio shows them in the language of its user interface. English is the default language, used for any other language, and French (`fr`) is also provided, for every French culture. The words inserted in a message, such as the kind of member, are translated with it. The messages quoted in this specification are the English ones. The help pages are in English only, and the help link is the same in every language.
-
-[CSV3000](#csv3000-code-contract-error), a future diagnostic, will belong to the `Contracts` category, and will have its help page.
 
 ## Data Model
 
@@ -944,6 +944,37 @@ The members of other values, such as `IsDefault` in `Namespaces.IsDefault`, or `
 
 Implementation note (informative): the condition is bound as specified in the implementation note of the [Condition Validity](#condition-validity) section, in a synthetic instance method added to `C`, whose body is the block `{ bool temp = expr; }`.
 
+## Code Contract Diagnostics
+
+### Verification In The Background
+
+The code contracts of a project are verified in the background by the CAWD toolchain, while the user edits the code. The analyzer uses the CAWD analyzer library, specified in [this document][cawd-analyzer-spec], which sends the code to the CAWD compiler, keeps the errors it returns, and follows their location when the code changes. The analyzer decides nothing about the verification itself, such as when it starts. It only:
++ Calls `CawdAnalyzer.OpenCawdAnalyzer` from a compilation start action, with the compilation and the options of the context.
++ Calls the `GetVerificationResults` method of the returned object from a semantic model action, with the syntax tree of the semantic model, and reports a diagnostic for each error it returns ([CSV3000](#csv3000-code-contract-error)). A semantic model action is a per-file action, so the diagnostics are refreshed during background analysis in the IDE, not only during a build or full solution analysis.
+
+A project enables the verification by referencing the `C-Sharp-V.Verification` package, version 1.1.0 or later, the first one that makes all the properties read by the library visible to Roslyn. If the project doesn't reference this package, the library does nothing and nothing is reported.
+
+The analyzer package contains a `.props` file in its `build` folder, imported by MSBuild in the projects that reference the package. Since NuGet imports only a file named after the package, its name is the ID of the package: `C-Sharp-V.Analyzer.props`, or `C-Sharp-V.Analyzer-Debug.props` in the debug package. It declares the `CawdAddTriggerFile` target, which adds the trigger file as an `AdditionalFiles` item in design-time builds of Visual Studio, as specified in the [Trigger File][cawd-analyzer-trigger-spec] section of the CAWD analyzer specification. The CAWD compiler writes this file when a verification ends, so that Roslyn runs the analyzer again. The content of the file is never read. There is no trigger file during a build, so the analyzer does no verification and CSV3000 is not reported: the CAWD builder verifies the code during a build.
+
+The verification in the background is disabled:
++ By setting the `CawdBackgroundVerify` property to `false` in the project.
++ By setting the severity of CSV3000 to `none` for the whole project, since Roslyn doesn't run an analyzer whose diagnostics are all disabled. For this reason, the analyzer class that reports CSV3000 reports no other diagnostic.
+
+Known limitation: an analyzer installed as a Visual Studio extension, rather than with the analyzer package, comes with no `.props` file. A project that doesn't reference the analyzer package has no trigger file, so there is no verification.
+
+### CSV3000: `Code contract error`
+
+This diagnostic is reported for each error returned by the verification in the background, such as a contract that could not be proved, or a feature that the verification doesn't support. It runs on all compilers, since the verification doesn't depend on the compiler that builds the project.
+
++ The location and the additional locations are those of the error (`Location` and `AdditionalLocations`).
++ The message is the identifier of the error, followed by a colon, a space and its message (`Id` and `Message`). The message of the error is written by the CAWD toolchain in English, and is not translated. The title of the diagnostic is translated.
++ The severity is that of the descriptor, `Warning` by default, or the one the project sets for CSV3000, whether the error is an error or a warning for the verification (`Severity`). The severity cannot be set for a single identifier such as `CAWD9001`.
++ Errors in generated code are reported, unlike the other diagnostics of the analyzer, as the CAWD builder does during a build.
+
+```
+warning CSV3000: CAWD9001: A postcondition might not hold. Related: This is the postcondition.
+```
+
 ## Style Diagnostics
 
 These diagnostics check how a documentation comment is laid out. They report nothing about what the comment states. Their identifiers start at CSV2100.
@@ -975,18 +1006,6 @@ The diagnostic applies to the documentation comment of any member or type, inclu
 A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text.
 
 ## Features That Will Be Added In The Future
-
-### Code Contract Diagnostics
-
-During compilation the C# code is converted to Dafny, and we run the Dafny compiler to detect errors. These errors are then saved in some intermediary file that the analyzer can read. We can then extract errors that are reported to the user, but these errors have been generated by the Dafny compiler and so can have pretty much any content.
-
-### CSV3000: `Code Contract Error`
-
-This diagnostic is reported for each error detected by the Dafny compiler. Error location and text yet undefined.
-
-The analyzer receives the file of Dafny errors as an `AdditionalFiles` item, and reads its content through `AnalyzerOptions.AdditionalFiles`, never with `System.IO`. This way the compiler and the IDE know the file is an input of the analysis, and run the analyzer again when it changes. The requirements are:
-+ The `AdditionalFiles` item is declared explicitly, with a fixed path, even when the file does not exist yet, so that the IDE knows it from the start.
-+ The diagnostic is reported from per-file actions (syntax tree or semantic model), not from a compilation-end action, so that it is refreshed during background analysis in the IDE and not only during a build or full solution analysis.
 
 ### Suggesting The `<nothrow>` Tag
 
@@ -1029,6 +1048,8 @@ public static int Sum(int a, int b) => a + b; // Method 'Sum' does not throw, co
 
 In this version, the condition of an `<invariant>` tag reads only state that doesn't change after construction ([CSV2015](#csv2015-invariant-reads-mutable-state)). The verification cannot prove an invariant over mutable state yet: after a call, it knows nothing of the state that the call may have modified, which, in this version, is any object. A future version will support such invariants once the code contracts state which objects a method may modify, and which objects an instance owns. The CAWD translation library specification describes this path in its Future Features section.
 
+[cawd-analyzer-spec]: https://github.com/C-Sharp-V/CawdAnalyzer/blob/master/Doc/CSharpV-CAWD-Analyzer-Specifications.md
+[cawd-analyzer-trigger-spec]: https://github.com/C-Sharp-V/CawdAnalyzer/blob/master/Doc/CSharpV-CAWD-Analyzer-Specifications.md#trigger-file
 [data-model-spec]: https://github.com/C-Sharp-V/DataModel/blob/master/Doc/DataModel-Specification.md
 [contract-catalog-spec]: https://github.com/C-Sharp-V/contractCatalog/blob/master/Doc/ContractCatalog-Specification.md
 [csharp-definition-annex-d]: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/documentation-comments

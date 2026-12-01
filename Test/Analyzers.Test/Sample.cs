@@ -133,6 +133,28 @@ internal static class Sample
             {
                 public override int Value { get; set; }
             }
+
+            public sealed class Completed
+            {
+                public int Run(string value) => value.Length;
+
+                public int Value { get; set; }
+            }
+
+            public sealed class Completing
+            {
+                public int AddException(string value) => value.Length;
+
+                public int RemoveExceptions(string value) => value.Length;
+
+                public int ReplacePreconditions(string value) => value.Length;
+
+                public int RemovePreconditions(string value) => value.Length;
+
+                public int AddPostcondition(string value) => value.Length;
+
+                public int Value { get; set; }
+            }
             """;
 
         return CompileAsync("fake0123456789", FakeSource);

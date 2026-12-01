@@ -417,6 +417,12 @@
   <data name="CSV2016Message" xml:space="preserve">
     <value>'{0}' dans la postcondition '{1}' est identique à '{2}', {3}</value>
   </data>
+  <data name="CSV3000Title" xml:space="preserve">
+    <value>Erreur de contrat de code</value>
+  </data>
+  <data name="CSV3000Message" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
   <data name="OldReasonConstant" xml:space="preserve">
     <value>qui est une constante</value>
   </data>

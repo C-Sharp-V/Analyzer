@@ -8,15 +8,15 @@
 
         <AssemblyName>CSharpV.Analyzers</AssemblyName>
         <RootNamespace>CSharpV.Analyzers</RootNamespace>
-        <Version>2.0.2</Version>
+        <Version>2.1.0</Version>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
         <Title>C#V Analyzer</Title>
         <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
         <Copyright>Copyright © 2026 David Le Bansais</Copyright>
-        <AssemblyVersion>2.0.2.7</AssemblyVersion>
-        <FileVersion>2.0.2.7</FileVersion>
+        <AssemblyVersion>2.1.0.8</AssemblyVersion>
+        <FileVersion>2.1.0.8</FileVersion>
         <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 
@@ -72,14 +72,17 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="3.0.2" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.ContractCatalog" Version="3.0.2" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.DataModel-Debug" Version="5.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
-        <PackageReference Include="C-Sharp-V.DataModel" Version="5.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.CawdAnalyzer-Debug" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.CawdAnalyzer" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="4.0.1" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.ContractCatalog" Version="4.0.1" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel-Debug" Version="7.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.DataModel" Version="7.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
     </ItemGroup>
 
     <ItemGroup>
         <InternalsVisibleTo Include="CSharpV.CodeFixes" />
+        <InternalsVisibleTo Include="CSharpV.Analyzers.Test" />
     </ItemGroup>
 
     <ItemGroup>

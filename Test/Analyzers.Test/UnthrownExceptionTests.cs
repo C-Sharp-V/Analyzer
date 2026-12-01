@@ -1155,6 +1155,67 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
     }
 
+    [TestCase("completed.Value = 1")]
+    [TestCase("_ = completing.RemoveExceptions(string.Empty)")]
+    public async Task TestReportsExceptionThatCompletedContractExcludes(string access)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a member.</summary>
+                /// <param name="completed">An object with contracts.</param>
+                /// <param name="completing">An object with contracts that complete inherited contracts.</param>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The access failed.</exception>
+                public static void Use(Completed completed, Completing completing) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [TestCase("_ = completed.Run(string.Empty)", "System.InvalidOperationException")]
+    [TestCase("_ = completed.Value", "System.InvalidOperationException")]
+    [TestCase("completed.Value = 1", "System.ArgumentOutOfRangeException")]
+    [TestCase("_ = completing.AddException(string.Empty)", "System.InvalidOperationException")]
+    [TestCase("_ = completing.AddException(string.Empty)", "System.FormatException")]
+    [TestCase("_ = completing.RemoveExceptions(string.Empty)", "System.ArgumentNullException")]
+    [TestCase("_ = completing.ReplacePreconditions(string.Empty)", "System.InvalidOperationException")]
+    [TestCase("_ = completing.RemovePreconditions(string.Empty)", "System.InvalidOperationException")]
+    [TestCase("_ = completing.AddPostcondition(string.Empty)", "System.InvalidOperationException")]
+    [TestCase("_ = completing.Value", "System.InvalidOperationException")]
+    [TestCase("completing.Value = 1", "System.InvalidOperationException")]
+    public async Task TestIgnoresAccessThatCompletedContractDoesNotExclude(string access, string exception)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a member.</summary>
+                /// <param name="completed">An object with contracts.</param>
+                /// <param name="completing">An object with contracts that complete inherited contracts.</param>
+                /// <exception cref="{{exception}}">The access failed.</exception>
+                public static void Use(Completed completed, Completing completing) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
     [TestCase("_ = holder.Value")]
     [TestCase("_ = holder.ReadOnly")]
     [TestCase("_ = holder[0]")]
