@@ -15,4 +15,7 @@
   <data name="ObsoleteExceptionTagTitle" xml:space="preserve">
     <value>Convertir en précondition</value>
   </data>
+  <data name="ContractTagOrderTitle" xml:space="preserve">
+    <value>Réordonner les balises de contrat</value>
+  </data>
 </root>

@@ -23,6 +23,11 @@ internal static class Descriptors
     public const string NamingCategory = "Naming";
 
     /// <summary>
+    /// The category of diagnostics that check how an XML documentation comment is laid out, without changing what it states.
+    /// </summary>
+    public const string StyleCategory = "Style";
+
+    /// <summary>
     /// The address of the folder that contains the help page of each diagnostic, a Markdown file named after its ID.
     /// </summary>
     public const string HelpLinkBase = "https://github.com/C-Sharp-V/Analyzer/blob/master/Doc/";
@@ -326,6 +331,19 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "The operand of an old operator in a <postcondition> tag always has the same value on entry and on exit: it is a constant, a parameter passed by value, or this in a class, or the postcondition is that of an iterator, which describes the state when the call returns. The old operator has no effect, and is most likely a mistake.",
         helpLinkUri: $"{HelpLinkBase}CSV2016.md");
+
+    /// <summary>
+    /// The descriptor of CSV2100, the tags that state the contract of a member when they are not in the configured order.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ContractTagsOutOfOrder = new(
+        "CSV2100",
+        LocalizedText.Create(nameof(Resources.CSV2100Title)),
+        LocalizedText.Create(nameof(Resources.CSV2100Message)),
+        StyleCategory,
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "The <precondition>, <exception>, <nothrow> and <postcondition> tags of a documentation comment are not in the order configured by the csharpv_contract_tag_order option.",
+        helpLinkUri: $"{HelpLinkBase}CSV2100.md");
 
     /// <summary>
     /// The descriptor of CSV3000, an error found by the verification of the code contracts in the background.

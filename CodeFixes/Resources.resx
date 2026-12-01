@@ -15,4 +15,7 @@
   <data name="ObsoleteExceptionTagTitle" xml:space="preserve">
     <value>Convert to precondition</value>
   </data>
+  <data name="ContractTagOrderTitle" xml:space="preserve">
+    <value>Reorder contract tags</value>
+  </data>
 </root>

@@ -1003,7 +1003,7 @@ public static int ReadRecords(int count)
 
 The diagnostic applies to the documentation comment of any member or type, including those where a tag is not supported, such as a `<precondition>` tag on a constructor, which is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member). Malformed tags are ordered like the other tags of their group.
 
-A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text.
+A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text, including the delimiters of a `/** */` comment, or has no end tag, since it then extends to the end of the comment.
 
 ## Features That Will Be Added In The Future
 

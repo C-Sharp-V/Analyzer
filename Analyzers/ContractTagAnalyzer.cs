@@ -58,20 +58,13 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
         List<ContractCondition> ConditionList = [];
         List<InvariantCondition> InvariantList = [];
 
-        foreach (MemberDeclarationSyntax Member in GetDocumentableMembers(Root))
+        foreach (MemberDeclarationSyntax Member in DocumentationComment.GetDocumentableMembers(Root))
         {
             AnalyzeMember(context, Member, isCSharpV, ConditionList);
             AnalyzeInvariants(context, Member, isCSharpV, InvariantList);
         }
 
         ValidateConditions(context, ConditionList, InvariantList);
-    }
-
-    private static IEnumerable<MemberDeclarationSyntax> GetDocumentableMembers(SyntaxNode root)
-    {
-        foreach (SyntaxNode Node in root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax or EnumDeclarationSyntax))
-            if (Node is MemberDeclarationSyntax Member and not (BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or IncompleteMemberSyntax))
-                yield return Member;
     }
 
     private static void AnalyzeMember(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, bool isCSharpV, List<ContractCondition> conditionList)

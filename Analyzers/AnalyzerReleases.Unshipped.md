@@ -25,4 +25,5 @@ CSV2013 | Documentation | Warning | ContractTagAnalyzer
 CSV2014 | Contracts | Warning | ContractTagAnalyzer
 CSV2015 | Contracts | Warning | ContractTagAnalyzer
 CSV2016 | Contracts | Warning | ContractTagAnalyzer
+CSV2100 | Style | Info | ContractTagOrderAnalyzer
 CSV3000 | Contracts | Warning | CodeContractAnalyzer

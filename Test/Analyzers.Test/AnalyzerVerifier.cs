@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis.Testing;
 internal static class AnalyzerVerifier
 {
     public const string CSharpVConfigPath = "/.globalconfig";
+    public const string EditorConfigPath = "/.editorconfig";
     public const string CSharpVConfig = "is_global = true\nbuild_property.build_with_csharpv = true\n";
 
     public static async Task VerifyAsync<TAnalyzer>(string source, bool isCSharpV, params DiagnosticResult[] expected)
@@ -79,6 +80,54 @@ internal static class AnalyzerVerifier
         Test.ExpectedDiagnostics.AddRange(expected);
         await Test.RunAsync().ConfigureAwait(false);
     }
+
+    public static async Task VerifyEditorConfigAsync<TAnalyzer>(string source, string editorConfig, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV: false, DocumentationMode.Diagnose);
+
+        Test.TestState.AnalyzerConfigFiles.Add((EditorConfigPath, editorConfig));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyEditorConfigCodeFixAsync<TAnalyzer, TCodeFix>(string source, string fixedSource, string editorConfig, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+        where TCodeFix : CodeFixProvider, new()
+    {
+        CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            FixedCode = fixedSource,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        Test.TestState.AnalyzerConfigFiles.Add((EditorConfigPath, editorConfig));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    // The fixed code is the code itself, with the same diagnostics. Without fixed code, the code fix provider would not run at all.
+    public static async Task VerifyEditorConfigNoCodeFixAsync<TAnalyzer, TCodeFix>(string source, string editorConfig, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+        where TCodeFix : CodeFixProvider, new()
+    {
+        CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            FixedCode = source,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        Test.TestState.AnalyzerConfigFiles.Add((EditorConfigPath, editorConfig));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        Test.FixedState.MarkupHandling = MarkupMode.Allow;
+        Test.FixedState.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static DiagnosticResult InfoDiagnostic(string id, int location, string message)
+        => new DiagnosticResult(id, DiagnosticSeverity.Info).WithLocation(location).WithMessage(message);
 
     public static DiagnosticResult Diagnostic(string id, int location, string message)
         => new DiagnosticResult(id, DiagnosticSeverity.Warning).WithLocation(location).WithMessage(message);

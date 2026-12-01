@@ -9,11 +9,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// <summary>
 /// Represents a top-level tag in the documentation comment of a member.
 /// </summary>
+/// <param name="Node">The syntax node of the tag.</param>
 /// <param name="Name">The name of the tag in its start tag.</param>
 /// <param name="Attributes">The attributes of the tag.</param>
 /// <param name="Content">The content of the tag, empty if the tag is an empty element.</param>
 [DebuggerDisplay("{Name.LocalName.ValueText,nq}")]
-internal sealed record DocumentationTag(XmlNameSyntax Name, SyntaxList<XmlAttributeSyntax> Attributes, SyntaxList<XmlNodeSyntax> Content)
+internal sealed record DocumentationTag(XmlNodeSyntax Node, XmlNameSyntax Name, SyntaxList<XmlAttributeSyntax> Attributes, SyntaxList<XmlNodeSyntax> Content)
 {
     /// <summary>
     /// Gets the name of the tag if it has no prefix, or an empty string otherwise.
@@ -26,19 +27,21 @@ internal sealed record DocumentationTag(XmlNameSyntax Name, SyntaxList<XmlAttrib
     /// <param name="member">The member.</param>
     /// <returns>The tags, in source order.</returns>
     public static IEnumerable<DocumentationTag> GetTags(SyntaxNode member)
-    {
-        foreach (SyntaxTrivia Trivia in member.GetLeadingTrivia())
-        {
-            if (Trivia.GetStructure() is not DocumentationCommentTriviaSyntax Comment)
-                continue;
+        => DocumentationComment.GetComments(member).SelectMany(GetTags);
 
-            foreach (XmlNodeSyntax Node in Comment.Content)
-            {
-                if (Node is XmlElementSyntax Element)
-                    yield return new DocumentationTag(Element.StartTag.Name, Element.StartTag.Attributes, Element.Content);
-                else if (Node is XmlEmptyElementSyntax EmptyElement)
-                    yield return new DocumentationTag(EmptyElement.Name, EmptyElement.Attributes, default);
-            }
+    /// <summary>
+    /// Gets the top-level tags in a documentation comment.
+    /// </summary>
+    /// <param name="comment">The documentation comment.</param>
+    /// <returns>The tags, in source order.</returns>
+    public static IEnumerable<DocumentationTag> GetTags(DocumentationCommentTriviaSyntax comment)
+    {
+        foreach (XmlNodeSyntax Node in comment.Content)
+        {
+            if (Node is XmlElementSyntax Element)
+                yield return new DocumentationTag(Element, Element.StartTag.Name, Element.StartTag.Attributes, Element.Content);
+            else if (Node is XmlEmptyElementSyntax EmptyElement)
+                yield return new DocumentationTag(EmptyElement, EmptyElement.Name, EmptyElement.Attributes, default);
         }
     }
 
