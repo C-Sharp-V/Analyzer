@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="CSharpV.Analyzers.1a65abb4-8477-40e9-858e-648c91b03536" Version="2.2.0" Language="en-US" Publisher="DLB"/>
+    <Identity Id="CSharpV.Analyzers.1a65abb4-8477-40e9-858e-648c91b03536" Version="2.2.1" Language="en-US" Publisher="DLB"/>
     <DisplayName>C#V Analyzer</DisplayName>
     <Description xml:space="preserve">Roslyn-based analysis of documentation tags to support code contracts.</Description>
   </Metadata>

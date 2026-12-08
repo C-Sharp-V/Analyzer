@@ -10,8 +10,10 @@
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     </PropertyGroup>
 
+    <!-- The symbols of the bundled Debug dependencies are copied with them, to be packed. -->
     <PropertyGroup Condition="'$(Configuration)'=='Debug'">
         <PackageId>C-Sharp-V.Analyzer-Debug</PackageId>
+        <CopyDebugSymbolFilesFromPackages>true</CopyDebugSymbolFilesFromPackages>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Release'">
@@ -19,7 +21,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-        <PackageVersion>2.2.0</PackageVersion>
+        <PackageVersion>2.2.1</PackageVersion>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
@@ -65,6 +67,16 @@
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/cs" />
+        </ItemGroup>
+        <ItemGroup Condition="'$(Configuration)'=='Debug'">
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Interface.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.pdb" PackagePath="analyzers/dotnet/cs" />
+        </ItemGroup>
+        <ItemGroup>
             <!-- NuGet imports only a file named after the package. -->
             <TfmSpecificPackageFile Include="build\C-Sharp-V.Analyzer.props" PackagePath="build/$(PackageId).props" />
             <TfmSpecificPackageFile Include="package-icon.png" PackagePath="" />

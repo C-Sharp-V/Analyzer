@@ -8,15 +8,15 @@
 
         <AssemblyName>CSharpV.Analyzers</AssemblyName>
         <RootNamespace>CSharpV.Analyzers</RootNamespace>
-        <Version>2.2.0</Version>
+        <Version>2.2.1</Version>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
         <Title>C#V Analyzer</Title>
         <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
         <Copyright>Copyright © 2026 C-Sharp-V</Copyright>
-        <AssemblyVersion>2.2.0.9</AssemblyVersion>
-        <FileVersion>2.2.0.9</FileVersion>
+        <AssemblyVersion>2.2.1.10</AssemblyVersion>
+        <FileVersion>2.2.1.10</FileVersion>
         <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 
@@ -33,6 +33,12 @@
 
     <PropertyGroup Condition="'$(APPVEYOR)' == 'True'">
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    </PropertyGroup>
+
+    <!-- The Debug package is for debugging the analyzer: the symbols and the sources are embedded in the assembly, which the host may load from a copy. -->
+    <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+        <DebugType>embedded</DebugType>
+        <EmbedAllSources>true</EmbedAllSources>
     </PropertyGroup>
 
     <ItemGroup>
