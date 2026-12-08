@@ -8,15 +8,15 @@
 
         <AssemblyName>CSharpV.CodeFixes</AssemblyName>
         <RootNamespace>CSharpV.CodeFixes</RootNamespace>
-        <Version>2.1.0</Version>
+        <Version>2.2.0</Version>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
         <Title>C#V Code Fixes</Title>
         <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
-        <Copyright>Copyright © 2026 David Le Bansais</Copyright>
-        <AssemblyVersion>2.1.0.8</AssemblyVersion>
-        <FileVersion>2.1.0.8</FileVersion>
+        <Copyright>Copyright © 2026 C-Sharp-V</Copyright>
+        <AssemblyVersion>2.2.0.9</AssemblyVersion>
+        <FileVersion>2.2.0.9</FileVersion>
         <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 

@@ -64,8 +64,8 @@
 
     <!-- The assembly whose contract the catalog marks NoThrow, referenced by the compilations of the tests and not by the test project itself, which would replace the version that the catalog uses. -->
     <ItemGroup>
-        <PackageDownload Include="C-Sharp-V.DataModelExtensions" Version="[3.0.2]" />
-        <None Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))c-sharp-v.datamodelextensions\3.0.2\lib\netstandard2.0\CSharpV.DataModelExtensions.dll" Link="References\CSharpV.DataModelExtensions.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+        <PackageDownload Include="C-Sharp-V.DataModelExtensions" Version="[5.0.1]" />
+        <None Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))c-sharp-v.datamodelextensions\5.0.1\lib\netstandard2.0\CSharpV.DataModelExtensions.dll" Link="References\CSharpV.DataModelExtensions.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     </ItemGroup>
 
     <ItemGroup>

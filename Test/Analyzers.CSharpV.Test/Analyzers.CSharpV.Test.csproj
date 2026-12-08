@@ -52,9 +52,9 @@
 
     <!-- The C#V compiler hosts the analyzer in these tests: its assemblies are referenced from the toolset package, whose build files are excluded so that the project itself is built by the regular compiler. -->
     <ItemGroup>
-        <PackageReference Include="Microsoft.Net.Compilers.Toolset" Version="5.7.0.5-dev" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
-        <Reference Include="Microsoft.CodeAnalysis" HintPath="$(PkgMicrosoft_Net_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.dll" />
-        <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(PkgMicrosoft_Net_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.CSharp.dll" />
+        <PackageReference Include="C-Sharp-V.Compilers.Toolset" Version="5.12.0.5-dev" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+        <Reference Include="Microsoft.CodeAnalysis" HintPath="$(PkgC-Sharp-V_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.dll" />
+        <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(PkgC-Sharp-V_Compilers_Toolset)\tasks\netcore\bincore\Microsoft.CodeAnalysis.CSharp.dll" />
     </ItemGroup>
 
     <!-- The reference assembly of .NET Standard 2.0, for the tests of a compilation without ValueTask. -->
