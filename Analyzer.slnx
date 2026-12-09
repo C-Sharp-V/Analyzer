@@ -17,6 +17,9 @@
   <Project Path="Test/Analyzers.Test/Analyzers.Test.csproj">
     <Platform Project="x64" />
   </Project>
+  <Project Path="Test/DownloadedPackages/DownloadedPackages.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="Test/Analyzers.Vsix/Analyzers.Vsix.csproj">
     <Platform Project="x64" />
   </Project>

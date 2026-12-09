@@ -1,0 +1,8 @@
+﻿<Project>
+
+    <!-- The versions of the packages that the tests download with PackageDownload, which Dependabot does not update. DownloadedPackages.csproj references the same versions, so that Dependabot updates them here. -->
+    <PropertyGroup>
+        <DataModelExtensionsVersion>5.0.3</DataModelExtensionsVersion>
+    </PropertyGroup>
+
+</Project>
