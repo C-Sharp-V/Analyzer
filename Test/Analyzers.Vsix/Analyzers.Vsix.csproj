@@ -39,7 +39,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.5.40034" PrivateAssets="all" />
+        <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.12.1606" PrivateAssets="all" />
     </ItemGroup>
 
     <!-- The analyzers are built against the versions of System.Collections.Immutable and other assemblies that Roslyn uses, more recent than those of the data model. Visual Studio provides them at runtime. -->
