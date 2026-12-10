@@ -5,9 +5,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports invalid <c>accessor</c> attributes (CSV2011).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static ImmutableArray<CodeMember> GetCoveredMembers(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, DocumentedMember documented, DocumentationTag tag)

@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-/// <summary>
+/// <content>
 /// Reports problems in <c>&lt;invariant&gt;</c> tags (CSV2012 to CSV2015).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static void AnalyzeInvariants(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, bool isCSharpV, List<InvariantCondition> invariantList)

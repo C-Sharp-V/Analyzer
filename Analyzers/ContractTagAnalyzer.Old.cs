@@ -10,9 +10,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-/// <summary>
+/// <content>
 /// Checks the <c>old</c> operator in postconditions, and reports an operator whose value is always the same as the value of its operand (CSV2016).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private const string OldKeyword = "old";

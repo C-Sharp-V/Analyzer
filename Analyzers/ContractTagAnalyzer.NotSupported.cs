@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports contract tags on members other than methods, instance constructors, properties and indexers (CSV2000).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static void ReportNotSupported(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, ContractTag tag)

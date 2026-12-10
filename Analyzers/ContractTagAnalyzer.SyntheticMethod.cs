@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-/// <summary>
+/// <content>
 /// Creates the synthetic methods where the conditions of primary constructors and accessors are bound.
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private const string SyntheticMethodPrefix = "CSharpV_Contract";

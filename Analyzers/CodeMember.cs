@@ -18,21 +18,23 @@ internal sealed record CodeMember(CodeMemberKind Kind, IMethodSymbol Symbol, str
     /// Gets the kind of the code member, as it begins a diagnostic message in the language of the message, such as <c>Getter of property</c>.
     /// </summary>
     public LocalizableString CapitalizedKind => LocalizedText.Create(
-        Kind == CodeMemberKind.Method ? nameof(Resources.CodeKindMethod)
-        : Kind == CodeMemberKind.Constructor ? nameof(Resources.CodeKindConstructor)
-        : Kind == CodeMemberKind.Getter ? (IsOfIndexer ? nameof(Resources.CodeKindGetterOfIndexer) : nameof(Resources.CodeKindGetterOfProperty))
-        : Kind == CodeMemberKind.Setter ? (IsOfIndexer ? nameof(Resources.CodeKindSetterOfIndexer) : nameof(Resources.CodeKindSetterOfProperty))
-        : IsOfIndexer ? nameof(Resources.CodeKindInitAccessorOfIndexer) : nameof(Resources.CodeKindInitAccessorOfProperty));
+        Kind == CodeMemberKind.Method ? nameof(Resources.CodeKindMethod) :
+        Kind == CodeMemberKind.Constructor ? nameof(Resources.CodeKindConstructor) :
+        Kind == CodeMemberKind.Getter ? (IsOfIndexer ? nameof(Resources.CodeKindGetterOfIndexer) : nameof(Resources.CodeKindGetterOfProperty)) :
+        Kind == CodeMemberKind.Setter ? (IsOfIndexer ? nameof(Resources.CodeKindSetterOfIndexer) : nameof(Resources.CodeKindSetterOfProperty)) :
+        IsOfIndexer ? nameof(Resources.CodeKindInitAccessorOfIndexer) :
+        nameof(Resources.CodeKindInitAccessorOfProperty));
 
     /// <summary>
     /// Gets the kind of the code member, as it appears within a diagnostic message in the language of the message, such as <c>getter of property</c>.
     /// </summary>
     public LocalizableString LowercaseKind => LocalizedText.Create(
-        Kind == CodeMemberKind.Method ? nameof(Resources.MemberKindMethod)
-        : Kind == CodeMemberKind.Constructor ? nameof(Resources.MemberKindConstructor)
-        : Kind == CodeMemberKind.Getter ? (IsOfIndexer ? nameof(Resources.MemberKindGetterOfIndexer) : nameof(Resources.MemberKindGetterOfProperty))
-        : Kind == CodeMemberKind.Setter ? (IsOfIndexer ? nameof(Resources.MemberKindSetterOfIndexer) : nameof(Resources.MemberKindSetterOfProperty))
-        : IsOfIndexer ? nameof(Resources.MemberKindInitAccessorOfIndexer) : nameof(Resources.MemberKindInitAccessorOfProperty));
+        Kind == CodeMemberKind.Method ? nameof(Resources.MemberKindMethod) :
+        Kind == CodeMemberKind.Constructor ? nameof(Resources.MemberKindConstructor) :
+        Kind == CodeMemberKind.Getter ? (IsOfIndexer ? nameof(Resources.MemberKindGetterOfIndexer) : nameof(Resources.MemberKindGetterOfProperty)) :
+        Kind == CodeMemberKind.Setter ? (IsOfIndexer ? nameof(Resources.MemberKindSetterOfIndexer) : nameof(Resources.MemberKindSetterOfProperty)) :
+        IsOfIndexer ? nameof(Resources.MemberKindInitAccessorOfIndexer) :
+        nameof(Resources.MemberKindInitAccessorOfProperty));
 
     /// <summary>
     /// Gets a value indicating whether the code member is an accessor of a property or an indexer.

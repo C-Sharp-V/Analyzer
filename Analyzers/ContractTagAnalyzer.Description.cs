@@ -4,9 +4,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports descriptions of contract tags that do not end with a period (CSV2007).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static void AnalyzeDescription(SemanticModelAnalysisContext context, ContractTag tag)

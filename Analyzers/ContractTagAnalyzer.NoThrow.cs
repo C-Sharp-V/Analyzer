@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports malformed, duplicate and misplaced <c>&lt;nothrow&gt;</c> tags (CSV2008 to CSV2010).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static void AnalyzeNoThrowTag(SemanticModelAnalysisContext context, ContractTag tag)

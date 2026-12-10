@@ -5,18 +5,16 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports malformed <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> and <c>&lt;invariant&gt;</c> tags (CSV2001, CSV2005 and CSV2013).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static bool IsMalformed(SemanticModelAnalysisContext context, ContractTag tag)
     {
-        DiagnosticDescriptor Descriptor = tag.Kind == ContractTagKind.Precondition
-            ? Descriptors.MalformedPrecondition
-            : tag.Kind == ContractTagKind.Invariant
-            ? Descriptors.MalformedInvariant
-            : Descriptors.MalformedPostcondition;
+        DiagnosticDescriptor Descriptor = tag.Kind == ContractTagKind.Precondition ? Descriptors.MalformedPrecondition :
+                                          tag.Kind == ContractTagKind.Invariant ? Descriptors.MalformedInvariant :
+                                          Descriptors.MalformedPostcondition;
 
         string[] RequiredNameList = tag.RequiredAttributeNames;
 
