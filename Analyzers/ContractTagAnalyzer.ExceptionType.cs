@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports exception types of preconditions that are not types or are invalid (CSV2002 and CSV2003).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private static void AnalyzeExceptionType(SemanticModelAnalysisContext context, ContractTag tag, ImmutableArray<CodeMember> coveredList)

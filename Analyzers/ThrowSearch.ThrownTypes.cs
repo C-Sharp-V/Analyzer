@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-/// <summary>
+/// <content>
 /// Finds the exceptions that an operation can throw by itself, without calling a member.
-/// </summary>
+/// </content>
 internal sealed partial class ThrowSearch
 {
     private IEnumerable<ITypeSymbol> GetThrownTypes(IOperation operation)

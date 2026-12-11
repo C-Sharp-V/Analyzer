@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-/// <summary>
+/// <content>
 /// Checks the rules of condition validity on a bound condition.
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private const string UnassignedOutParameterId = "CS0269";

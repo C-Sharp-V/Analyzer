@@ -138,9 +138,11 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
     }
 
     private static List<TypeDeclarationSyntax> GetPrimaryConstructorDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
-        => [.. type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
+        => [
+            .. type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
                                              .OfType<TypeDeclarationSyntax>()
-                                             .Where(declaration => declaration.ParameterList is not null)];
+                                             .Where(declaration => declaration.ParameterList is not null),
+        ];
 
     private static LocalizableResourceString GetTypeKind(MemberDeclarationSyntax declaration) => declaration switch
     {

@@ -72,9 +72,9 @@ internal sealed record ContractTag(DocumentationTag Tag)
     /// Gets the name of a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;invariant&gt;</c> tag as it appears in a diagnostic message, in the language of the message.
     /// </summary>
     public LocalizableString DisplayName => LocalizedText.Create(
-        Kind == ContractTagKind.Precondition ? nameof(Resources.TagNamePrecondition)
-        : Kind == ContractTagKind.Invariant ? nameof(Resources.TagNameInvariant)
-        : nameof(Resources.TagNamePostcondition));
+        Kind == ContractTagKind.Precondition ? nameof(Resources.TagNamePrecondition) :
+        Kind == ContractTagKind.Invariant ? nameof(Resources.TagNameInvariant) :
+        nameof(Resources.TagNamePostcondition));
 
     /// <summary>
     /// Gets the names of the attributes that a <c>&lt;precondition&gt;</c>, <c>&lt;postcondition&gt;</c> or <c>&lt;invariant&gt;</c> tag requires, which are also the only ones it allows.

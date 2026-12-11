@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-/// <summary>
+/// <content>
 /// Finds the members that an operation calls, explicitly or implicitly.
-/// </summary>
+/// </content>
 internal sealed partial class ThrowSearch
 {
     private const string LockTypeName = "System.Threading.Lock";
@@ -132,9 +132,9 @@ internal sealed partial class ThrowSearch
 
     // A property that returns a reference has no setter: assigning it calls the getter.
     private static IEnumerable<IMethodSymbol?> GetAccessors(IOperation reference, IPropertySymbol property)
-        => IsReadAndWritten(reference) ? OfMethods(property.GetMethod, property.SetMethod)
-           : IsWritten(reference) ? OfMethods(property.SetMethod ?? property.GetMethod)
-           : OfMethods(property.GetMethod);
+        => IsReadAndWritten(reference) ? OfMethods(property.GetMethod, property.SetMethod) :
+           IsWritten(reference) ? OfMethods(property.SetMethod ?? property.GetMethod) :
+           OfMethods(property.GetMethod);
 
     private static bool IsReadAndWritten(IOperation reference) => reference.Parent switch
     {

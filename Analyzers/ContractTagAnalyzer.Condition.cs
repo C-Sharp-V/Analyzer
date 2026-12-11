@@ -10,9 +10,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-/// <summary>
+/// <content>
 /// Reports invalid conditions in contract tags (CSV2004 and CSV2006).
-/// </summary>
+/// </content>
 public sealed partial class ContractTagAnalyzer
 {
     private const string ResultKeyword = "result";
@@ -256,11 +256,9 @@ public sealed partial class ContractTagAnalyzer
 
         bool HasNoReturnValue = method.ReturnsVoid || IsType(compilation, ReturnType, TaskName) || IsType(compilation, ReturnType, ValueTaskName);
 
-        return HasNoReturnValue
-            ? null
-            : ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } NamedType && IsGenericTask(compilation, NamedType.OriginalDefinition)
-            ? NamedType.TypeArguments[0]
-            : ReturnType;
+        return HasNoReturnValue ? null :
+               ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } NamedType && IsGenericTask(compilation, NamedType.OriginalDefinition) ? NamedType.TypeArguments[0] :
+               ReturnType;
     }
 
     private static bool IsGenericTask(Compilation compilation, ITypeSymbol type)
