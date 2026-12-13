@@ -83,6 +83,15 @@ public sealed partial class ContractTagAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        // The exception tags of a union member are still checked below: only contracts are not supported.
+        if (UnionHelper.IsUnionMember(member))
+        {
+            foreach (ContractTag Tag in TagList)
+                ReportNotSupportedInUnion(context, member, Tag);
+
+            TagList.Clear();
+        }
+
         List<CoveredTag> NoThrowList = [];
 
         foreach (ContractTag Tag in TagList)

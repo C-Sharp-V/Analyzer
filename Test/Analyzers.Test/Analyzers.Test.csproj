@@ -4,7 +4,9 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFrameworks>net10.0</TargetFrameworks>
+        <TargetFrameworks>roslyn5.3;roslyn5.12</TargetFrameworks>
+        <!-- Stryker does not support target framework aliases: coverage.bat sets MutationTest, to have only a build for Roslyn 5.12 with a regular target framework. -->
+        <TargetFrameworks Condition="'$(MutationTest)'=='true'">net10.0</TargetFrameworks>
         <LangVersion>14</LangVersion>
         <Nullable>enable</Nullable>
         <Platforms>x64</Platforms>
@@ -21,6 +23,11 @@
         <AnalysisLevel>latest-all</AnalysisLevel>
         <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
         <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
+    </PropertyGroup>
+
+    <!-- The tests of C# 15 features are compiled only in the build for this version. -->
+    <PropertyGroup Condition="'$(TargetFramework)'!='roslyn5.3'">
+        <DefineConstants>$(DefineConstants);ROSLYN_5_12</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
@@ -53,10 +60,18 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.3.0" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeRefactoring.Testing" Version="1.1.4" />
+    </ItemGroup>
+
+    <!-- The compiler that runs the analyzer in the tests is the one that the build under test is made for. -->
+    <ItemGroup Condition="'$(TargetFramework)'=='roslyn5.3'">
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.3.0" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework)'!='roslyn5.3'">
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
     </ItemGroup>
 
     <!-- Overrides the vulnerable 9.0.6 version brought by NuGet.Packaging through the Roslyn testing packages. -->
@@ -71,8 +86,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\Analyzers\Analyzers.csproj" Aliases="Analyzers" />
-        <ProjectReference Include="..\..\CodeFixes\CodeFixes.csproj" />
+        <ProjectReference Include="..\..\Analyzers\Analyzers.csproj" Aliases="Analyzers" SetTargetFramework="TargetFramework=$(AnalyzerTargetFramework)" />
+        <ProjectReference Include="..\..\CodeFixes\CodeFixes.csproj" SetTargetFramework="TargetFramework=$(AnalyzerTargetFramework)" />
     </ItemGroup>
 
 </Project>

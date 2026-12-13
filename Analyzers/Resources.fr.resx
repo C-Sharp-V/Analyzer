@@ -297,6 +297,12 @@
   <data name="MemberKindExtensionBlock" xml:space="preserve">
     <value>le bloc d'extension</value>
   </data>
+  <data name="MemberKindUnion" xml:space="preserve">
+    <value>l'union</value>
+  </data>
+  <data name="MemberKindUnionMember" xml:space="preserve">
+    <value>le membre d'union</value>
+  </data>
   <data name="MemberKindMember" xml:space="preserve">
     <value>le membre</value>
   </data>

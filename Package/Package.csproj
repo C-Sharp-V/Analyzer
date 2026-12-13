@@ -5,7 +5,7 @@
         <Platforms>x64</Platforms>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <GeneratePackageOnBuild Condition="'$(MutationTest)'!='true'">true</GeneratePackageOnBuild>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     </PropertyGroup>
@@ -21,7 +21,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-        <PackageVersion>2.2.1</PackageVersion>
+        <PackageVersion>2.2.2</PackageVersion>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
@@ -39,9 +39,12 @@
         <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToOutput</TargetsForTfmSpecificContentInPackage>
     </PropertyGroup>
 
-    <ItemGroup>
-        <ProjectReference Include="..\Analyzers\Analyzers.csproj" ReferenceOutputAssembly="false" />
-        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" ReferenceOutputAssembly="false" />
+    <!-- Both builds of each project are packed. When coverage.bat sets MutationTest, the projects don't have these builds, and nothing is packed. -->
+    <ItemGroup Condition="'$(MutationTest)'!='true'">
+        <ProjectReference Include="..\Analyzers\Analyzers.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=roslyn5.3" />
+        <ProjectReference Include="..\Analyzers\Analyzers.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=roslyn5.12" />
+        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=roslyn5.3" />
+        <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=roslyn5.12" />
     </ItemGroup>
 
     <!-- The same versions as in Analyzers.csproj, so that the bundled assemblies are the ones the analyzer was built with. -->
@@ -54,27 +57,35 @@
         <PackageReference Include="C-Sharp-V.DataModel" Version="7.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
     </ItemGroup>
 
+    <!-- The SDK loads the folder with the highest version of Roslyn that is not newer than the compiler. Nothing goes in analyzers/dotnet/cs, which the SDK loads in addition to that folder. -->
+    <ItemGroup>
+        <RoslynBuild Include="roslyn5.3;roslyn5.12" />
+    </ItemGroup>
+
     <Target Name="_AddAnalyzersToOutput">
+        <PropertyGroup>
+            <_ConfigurationOutputPath>$(OutputPath.Replace('$(TargetFramework)\', ''))</_ConfigurationOutputPath>
+        </PropertyGroup>
         <ItemGroup>
-            <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="..\Analyzers\$(OutputPath)fr\CSharpV.Analyzers.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
-            <TfmSpecificPackageFile Include="..\CodeFixes\$(OutputPath)fr\CSharpV.CodeFixes.resources.dll" PackagePath="analyzers/dotnet/cs/fr" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Interface.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="..\Analyzers\$(_ConfigurationOutputPath)%(RoslynBuild.Identity)\CSharpV.Analyzers.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="..\CodeFixes\$(_ConfigurationOutputPath)%(RoslynBuild.Identity)\CSharpV.CodeFixes.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="..\Analyzers\$(_ConfigurationOutputPath)%(RoslynBuild.Identity)\fr\CSharpV.Analyzers.resources.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs/fr" />
+            <TfmSpecificPackageFile Include="..\CodeFixes\$(_ConfigurationOutputPath)%(RoslynBuild.Identity)\fr\CSharpV.CodeFixes.resources.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs/fr" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Interface.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
         </ItemGroup>
         <ItemGroup Condition="'$(Configuration)'=='Debug'">
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.pdb" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Interface.pdb" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.pdb" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.pdb" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.pdb" PackagePath="analyzers/dotnet/cs" />
-            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.pdb" PackagePath="analyzers/dotnet/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Interface.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
         </ItemGroup>
         <ItemGroup>
             <!-- NuGet imports only a file named after the package. -->
