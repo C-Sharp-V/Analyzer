@@ -29,6 +29,11 @@ internal sealed class KnownTypes(Compilation compilation)
     public INamedTypeSymbol? IndexOutOfRange { get; } = compilation.GetTypeByMetadataName("System.IndexOutOfRangeException");
 
     /// <summary>
+    /// Gets the <see cref="System.ArgumentOutOfRangeException"/> type.
+    /// </summary>
+    public INamedTypeSymbol? ArgumentOutOfRange { get; } = compilation.GetTypeByMetadataName("System.ArgumentOutOfRangeException");
+
+    /// <summary>
     /// Gets the <see cref="System.ArrayTypeMismatchException"/> type.
     /// </summary>
     public INamedTypeSymbol? ArrayTypeMismatch { get; } = compilation.GetTypeByMetadataName("System.ArrayTypeMismatchException");

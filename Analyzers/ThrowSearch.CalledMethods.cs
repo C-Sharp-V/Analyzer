@@ -14,7 +14,7 @@ internal sealed partial class ThrowSearch
 {
     private const string LockTypeName = "System.Threading.Lock";
 
-    // A null method is a call with no known target, such as a delegate or function pointer invocation.
+    // A null method is a call with no known target, such as a delegate or function pointer invocation, or a call that Roslyn does not expose.
     private IEnumerable<IMethodSymbol?> GetCalledMethods(IOperation operation) => operation switch
     {
         IInvocationOperation Invocation => [Invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? null : Invocation.TargetMethod],
@@ -22,11 +22,13 @@ internal sealed partial class ThrowSearch
         IFunctionPointerInvocationOperation or ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
         IPropertyReferenceOperation Property => GetAccessors(Property, Property.Property),
         IEventAssignmentOperation { EventReference: IEventReferenceOperation Reference } Assignment => OfMethods(Assignment.Adds ? Reference.Event.AddMethod : Reference.Event.RemoveMethod),
-        IBinaryOperation Binary => OfMethods(Binary.OperatorMethod),
-        IUnaryOperation Unary => OfMethods(Unary.OperatorMethod),
-        IIncrementOrDecrementOperation Increment => OfMethods(Increment.OperatorMethod),
-        ICompoundAssignmentOperation Compound => OfMethods(Compound.OperatorMethod),
-        IConversionOperation Conversion => OfMethods(Conversion.OperatorMethod),
+        IBinaryOperation Binary => GetBinaryMethods(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.OperatorMethod),
+        IUnaryOperation Unary => IsDynamic(Unary.Operand) ? [null] : OfMethods(Unary.OperatorMethod),
+        IIncrementOrDecrementOperation Increment => GetIncrementMethods(Increment),
+        ICompoundAssignmentOperation Compound => [.. GetBinaryMethods(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.OperatorMethod), .. OfMethods(Compound.InConversion.MethodSymbol, Compound.OutConversion.MethodSymbol)],
+        IConversionOperation Conversion => GetConversionMethods(Conversion),
+        ICoalesceOperation Coalesce => OfMethods(Coalesce.ValueConversion.MethodSymbol),
+        IInterpolationOperation Interpolation => Interpolation.FormatString is null && IsFormattedWithoutCall(Interpolation.Expression) ? [] : [null],
         IForEachLoopOperation Loop => GetForEachMethods(Loop),
         IUsingOperation Using => GetDisposeMethods(Using.Resources),
         IUsingDeclarationOperation UsingDeclaration => GetDisposeMethods(UsingDeclaration.DeclarationGroup),
@@ -34,14 +36,35 @@ internal sealed partial class ThrowSearch
         ILockOperation Lock => GetLockMethods(Lock),
         IDeconstructionAssignmentOperation Deconstruction => GetDeconstructionMethods(Deconstruction),
         IRecursivePatternOperation Pattern => OfMethods(Pattern.DeconstructSymbol as IMethodSymbol),
+        IListPatternOperation Pattern => OfMethods(GetReadMethod(Pattern.LengthSymbol), GetReadMethod(Pattern.IndexerSymbol)),
+        ISlicePatternOperation Pattern => OfMethods(GetReadMethod(Pattern.SliceSymbol)),
+        ITupleBinaryOperation Binary => IsPredefinedTuple(Binary.LeftOperand) && IsPredefinedTuple(Binary.RightOperand) ? [] : [null],
+        ISpreadOperation Spread => Spread.Operand.Type is IArrayTypeSymbol ? OfMethods(Spread.ElementConversion.MethodSymbol) : [null],
         IWithOperation With => OfMethods(With.CloneMethod),
         IImplicitIndexerReferenceOperation Indexer => GetImplicitIndexerMethods(Indexer),
         ICollectionExpressionOperation Collection => OfMethods(Collection.ConstructMethod),
+        { Syntax: FixedStatementSyntax Fixed } => GetFixedMethods(Fixed),
         _ => [],
     };
 
     private static IEnumerable<IMethodSymbol?> OfMethods(params IMethodSymbol?[] methods)
         => methods.Where(method => method is not null);
+
+    // The symbol of a pattern is a property, an indexer or a method.
+    private static IMethodSymbol? GetReadMethod(ISymbol? symbol)
+        => symbol is IPropertySymbol Property ? Property.GetMethod : symbol as IMethodSymbol;
+
+    // The type of an operand is the one that is compared. The conversions of its elements to this type are not exposed, so the type before the conversion is checked too.
+    private static bool IsPredefinedTuple(IOperation operand)
+        => HasPredefinedEquality(operand.Type) && (operand is not IConversionOperation Conversion || IsPredefinedTuple(Conversion.Operand));
+
+    // The operators that compare the elements of tuples are not exposed, so only the types known to have no user-defined operator are treated as calling nothing.
+    private static bool HasPredefinedEquality(ITypeSymbol? type) => GetUnderlyingType(type) switch
+    {
+        INamedTypeSymbol { IsTupleType: true } Tuple => Tuple.TupleElements.All(element => HasPredefinedEquality(element.Type)),
+        ITypeSymbol Type => IsSimpleType(Type) || Type.SpecialType == SpecialType.System_Object,
+        _ => false,
+    };
 
     private IEnumerable<IMethodSymbol?> GetForEachMethods(IForEachLoopOperation loop)
     {
@@ -50,7 +73,7 @@ internal sealed partial class ThrowSearch
 
         ForEachStatementInfo Info = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement);
 
-        return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod);
+        return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod, Info.ElementConversion.MethodSymbol);
     }
 
     private IEnumerable<IMethodSymbol?> GetDisposeMethods(IOperation resources)
@@ -83,7 +106,7 @@ internal sealed partial class ThrowSearch
 
         AwaitExpressionInfo Info = models.GetModel(Expression.SyntaxTree).GetAwaitExpressionInfo(Expression);
 
-        return OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
+        return Info.IsDynamic ? [null] : OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
     }
 
     private IEnumerable<IMethodSymbol?> GetLockMethods(ILockOperation operation)
@@ -113,6 +136,9 @@ internal sealed partial class ThrowSearch
     {
         if (info.Method is not null)
             methodList.Add(info.Method);
+
+        if (info.Conversion?.MethodSymbol is IMethodSymbol ConversionMethod)
+            methodList.Add(ConversionMethod);
 
         foreach (DeconstructionInfo Nested in info.Nested)
             AddDeconstructionMethods(Nested, methodList);

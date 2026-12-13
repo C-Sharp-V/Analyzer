@@ -14,17 +14,21 @@ using Microsoft.CodeAnalysis.Operations;
 /// </content>
 internal sealed partial class ThrowSearch
 {
+    private const string RangeTypeName = "System.Range";
+
     private IEnumerable<ITypeSymbol> GetThrownTypes(IOperation operation)
     {
         IEnumerable<INamedTypeSymbol?> TypeList = operation switch
         {
             IBinaryOperation Binary => GetArithmeticExceptions(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.IsChecked, Binary.OperatorMethod),
             ICompoundAssignmentOperation Compound => GetArithmeticExceptions(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.IsChecked, Compound.OperatorMethod),
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } Unary => IsConstant(Unary.Operand, value => value >= 0) ? [] : [types.ArgumentOutOfRange],
             IUnaryOperation Unary => Unary.IsChecked ? [types.Overflow] : [],
             IIncrementOrDecrementOperation Increment => Increment.IsChecked || IsDecimal(Increment.Target.Type) ? [types.Overflow] : [],
             IConversionOperation Conversion => GetConversionExceptions(Conversion),
             IArrayCreationOperation Creation => Creation.DimensionSizes.Any(size => !size.ConstantValue.HasValue) ? [types.Overflow] : [],
             IArrayElementReferenceOperation => [types.IndexOutOfRange],
+            IInlineArrayAccessOperation Access => GetInlineArrayExceptions(Access),
             ISimpleAssignmentOperation { Target: IArrayElementReferenceOperation { Type.IsReferenceType: true } } => [types.ArrayTypeMismatch],
             IForEachLoopOperation Loop => GetForEachExceptions(Loop),
             ISwitchExpressionOperation { IsExhaustive: false } => [types.SwitchExpression],
@@ -75,6 +79,10 @@ internal sealed partial class ThrowSearch
         Conversion Conversion = operation.GetConversion();
         List<INamedTypeSymbol?> TypeList = [];
 
+        // An explicit conversion of the elements of a tuple can throw any of the exceptions below.
+        if (GetTupleConversions(operation.Operand.Type, operation.Type).Any(conversion => conversion.IsExplicit))
+            return [types.Overflow, types.InvalidCast, types.InvalidOperation];
+
         if (operation.IsChecked || (Conversion.IsNumeric && (IsDecimal(operation.Type) || IsDecimal(operation.Operand.Type))))
             TypeList.Add(types.Overflow);
 
@@ -86,6 +94,12 @@ internal sealed partial class ThrowSearch
 
         return [.. TypeList];
     }
+
+    // The compiler checks a constant index. A range gets a slice of a span, which throws another exception than an index.
+    private INamedTypeSymbol?[] GetInlineArrayExceptions(IInlineArrayAccessOperation operation)
+        => operation.Argument.ConstantValue.HasValue ? [] :
+           operation.Argument.Type?.ToDisplayString() == RangeTypeName ? [types.ArgumentOutOfRange] :
+           [types.IndexOutOfRange];
 
     private INamedTypeSymbol?[] GetForEachExceptions(IForEachLoopOperation loop)
     {

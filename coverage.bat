@@ -37,13 +37,14 @@ if exist %OLDRESULTFILEPATH% del %OLDRESULTFILEPATH%
 if exist %RESULTFILEPATH% del %RESULTFILEPATH%
 if exist %CSHARPVRESULTFILEPATH% del %CSHARPVRESULTFILEPATH%
 
+rem A failed Debug.Assert ends the run with a negative exit code, which "if errorlevel 1" does not detect.
 rem Each run writes its own report, since two runs cannot write the same file. The reports are merged below. The two builds are tested one after the other, since some tests are skipped when another run has started a CAWD compiler.
 dotnet test --project ./Test/%TESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %OLDFRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %OLDRESULTFILEPATH%
-if errorlevel 1 goto error_tests_failed
+if not "%errorlevel%"=="0" goto error_tests_failed
 dotnet test --project ./Test/%TESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %RESULTFILEPATH%
-if errorlevel 1 goto error_tests_failed
+if not "%errorlevel%"=="0" goto error_tests_failed
 dotnet test --project ./Test/%CSHARPVTESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %CSHARPVRESULTFILEPATH%
-if errorlevel 1 goto error_tests_failed
+if not "%errorlevel%"=="0" goto error_tests_failed
 
 %REPORTGENERATOR_EXE% -reports:%OLDRESULTFILEPATH%;%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
 
