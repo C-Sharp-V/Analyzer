@@ -67,6 +67,15 @@ public sealed partial class ContractTagAnalyzer
         if (member.Symbol.IsStatic)
             Method = Method.AddModifiers(SyntaxFactory.Token(SyntaxKind.StaticKeyword));
 
+        // The conditions of an accessor are in the context of the property: unsafe, obsolete or experimental.
+        if (member.Declaration is BasePropertyDeclarationSyntax PropertyContext)
+        {
+            if (PropertyContext.Modifiers.Any(SyntaxKind.UnsafeKeyword))
+                Method = Method.AddModifiers(SyntaxFactory.Token(SyntaxKind.UnsafeKeyword));
+
+            Method = Method.WithAttributeLists([.. PropertyContext.AttributeLists.Select(list => list.WithoutTrivia())]);
+        }
+
         return Method.NormalizeWhitespace();
     }
 

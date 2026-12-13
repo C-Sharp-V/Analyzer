@@ -128,8 +128,10 @@ internal sealed partial class ThrowSearch
         => (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null, Parent.Parent: FieldDeclarationSyntax Field } && !Field.Modifiers.Any(SyntaxKind.ConstKeyword)) ||
            reference.GetSyntax() is PropertyDeclarationSyntax { Initializer: not null };
 
+    // A character has no conversion to decimal through IConvertible.
     private static bool IsConstant(IOperation operation, Func<decimal, bool> predicate)
-        => operation.ConstantValue is { HasValue: true, Value: IConvertible Value } && predicate(Value.ToDecimal(CultureInfo.InvariantCulture));
+        => operation.ConstantValue is { HasValue: true, Value: IConvertible Value } &&
+           predicate(Value is char Character ? Character : Value.ToDecimal(CultureInfo.InvariantCulture));
 
     private static ITypeSymbol? GetUnderlyingType(ITypeSymbol? type)
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } Nullable ? Nullable.TypeArguments[0] : type;

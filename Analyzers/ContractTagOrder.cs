@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
@@ -33,12 +33,12 @@ internal sealed class ContractTagOrder
     #endregion
 
     /// <summary>
-    /// Gets the tags of a documentation comment that belong to a group.
+    /// Gets the tags in the documentation comments of a member that belong to a group.
     /// </summary>
-    /// <param name="comment">The documentation comment.</param>
+    /// <param name="member">The member.</param>
     /// <returns>The tags, in source order.</returns>
-    public static List<DocumentationTag> GetOrderedTags(DocumentationCommentTriviaSyntax comment)
-        => [.. DocumentationTag.GetTags(comment).Where(tag => TryGetGroup(tag, out _))];
+    public static List<DocumentationTag> GetOrderedTags(SyntaxNode member)
+        => [.. DocumentationTag.GetTags(member).Where(tag => TryGetGroup(tag, out _))];
 
     /// <summary>
     /// Gets the position of a tag that belongs to a group.

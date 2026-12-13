@@ -63,6 +63,26 @@ internal static class AnalyzerVerifier
         await Test.RunAsync().ConfigureAwait(false);
     }
 
+    public static async Task VerifyAsync<TAnalyzer>(string source, LanguageVersion languageVersion, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.SolutionTransforms.Add((solution, projectId) => WithLanguageVersion(solution, projectId, languageVersion));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
+    public static async Task VerifyWarningsAsErrorsAsync<TAnalyzer>(string source, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.SolutionTransforms.Add(WithWarningsAsErrors);
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
 #if ROSLYN_5_12
     public static async Task VerifyAsync<TAnalyzer>(string source, string otherSource, LanguageVersion languageVersion, bool isCSharpV, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
@@ -124,6 +144,11 @@ internal static class AnalyzerVerifier
     public static async Task VerifyEditorConfigNoCodeFixAsync<TAnalyzer, TCodeFix>(string source, string editorConfig, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
         where TCodeFix : CodeFixProvider, new()
+        => await VerifyNoCodeFixAsync<TAnalyzer, TCodeFix>(source, EditorConfigPath, editorConfig, expected).ConfigureAwait(false);
+
+    public static async Task VerifyNoCodeFixAsync<TAnalyzer, TCodeFix>(string source, string configPath, string config, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+        where TCodeFix : CodeFixProvider, new()
     {
         CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier> Test = new()
         {
@@ -132,7 +157,7 @@ internal static class AnalyzerVerifier
             ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
         };
 
-        Test.TestState.AnalyzerConfigFiles.Add((EditorConfigPath, editorConfig));
+        Test.TestState.AnalyzerConfigFiles.Add((configPath, config));
         Test.ExpectedDiagnostics.AddRange(expected);
         Test.FixedState.MarkupHandling = MarkupMode.Allow;
         Test.FixedState.ExpectedDiagnostics.AddRange(expected);
@@ -176,10 +201,13 @@ internal static class AnalyzerVerifier
             ? solution.WithProjectParseOptions(projectId, Options.WithDocumentationMode(documentationMode))
             : solution;
 
-#if ROSLYN_5_12
+    private static Solution WithWarningsAsErrors(Solution solution, ProjectId projectId)
+        => solution.GetProject(projectId)?.CompilationOptions is CompilationOptions Options
+            ? solution.WithProjectCompilationOptions(projectId, Options.WithGeneralDiagnosticOption(ReportDiagnostic.Error))
+            : solution;
+
     private static Solution WithLanguageVersion(Solution solution, ProjectId projectId, LanguageVersion languageVersion)
         => solution.GetProject(projectId)?.ParseOptions is CSharpParseOptions Options
             ? solution.WithProjectParseOptions(projectId, Options.WithLanguageVersion(languageVersion))
             : solution;
-#endif
 }

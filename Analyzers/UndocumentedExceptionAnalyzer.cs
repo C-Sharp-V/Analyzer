@@ -41,7 +41,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
                 SkippedTypeList.Add(ArgumentException);
 
             start.RegisterSyntaxNodeAction(
-                node => AnalyzeDeclaration(node, ExceptionType, SkippedTypeList),
+                node => DeclarationContext.Analyze(node, declaration => AnalyzeDeclaration(declaration, ExceptionType, SkippedTypeList)),
                 SyntaxKind.MethodDeclaration,
                 SyntaxKind.ConstructorDeclaration,
                 SyntaxKind.ClassDeclaration,
@@ -53,7 +53,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
+    private static void AnalyzeDeclaration(DeclarationContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
     {
         List<DocumentationTag> TagList = [.. DocumentationTag.GetTags(context.Node)];
 
@@ -67,7 +67,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
             AnalyzeMethod(context, exceptionType, skippedTypeList);
     }
 
-    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
+    private static void AnalyzeMethod(DeclarationContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
     {
         // The throws of code declared not to throw are reported by CSV1005.
         if (ContractTag.IsDeclaredNoThrow(context.Node) ||
@@ -82,7 +82,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
         Report(context, Code, exceptionType, skippedTypeList, DocumentedTypeList);
     }
 
-    private static void AnalyzeProperty(SyntaxNodeAnalysisContext context, List<DocumentationTag> tagList, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
+    private static void AnalyzeProperty(DeclarationContext context, List<DocumentationTag> tagList, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList)
     {
         if (DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
             return;
@@ -101,7 +101,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void Report(SyntaxNodeAnalysisContext context, DocumentedCode code, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList, List<INamedTypeSymbol> documentedTypeList)
+    private static void Report(DeclarationContext context, DocumentedCode code, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> skippedTypeList, List<INamedTypeSymbol> documentedTypeList)
     {
         // A tag for Exception documents no exception.
         List<INamedTypeSymbol> DocumentedTypeList = [.. documentedTypeList.Where(type => !SymbolEqualityComparer.Default.Equals(type, exceptionType))];

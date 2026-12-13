@@ -40,7 +40,7 @@ public sealed class NoThrowViolationAnalyzer : DiagnosticAnalyzer
                 IgnoredTypeList.Add(ArgumentException);
 
             start.RegisterSyntaxNodeAction(
-                node => AnalyzeDeclaration(node, ExceptionType, IgnoredTypeList),
+                node => DeclarationContext.Analyze(node, declaration => AnalyzeDeclaration(declaration, ExceptionType, IgnoredTypeList)),
                 SyntaxKind.MethodDeclaration,
                 SyntaxKind.ConstructorDeclaration,
                 SyntaxKind.ClassDeclaration,
@@ -52,7 +52,7 @@ public sealed class NoThrowViolationAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> ignoredTypeList)
+    private static void AnalyzeDeclaration(DeclarationContext context, INamedTypeSymbol exceptionType, List<INamedTypeSymbol> ignoredTypeList)
     {
         List<DocumentationTag> TagList = [.. DocumentationTag.GetTags(context.Node)];
 
@@ -76,7 +76,7 @@ public sealed class NoThrowViolationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static DocumentedCode? GetCode(SyntaxNodeAnalysisContext context, CodeMember member)
+    private static DocumentedCode? GetCode(DeclarationContext context, CodeMember member)
         => member.IsAccessor
             ? DocumentedCode.CreateForAccessor(member, context.CancellationToken)
             : DocumentedCode.Create(member.Declaration, context.SemanticModel, context.CancellationToken);

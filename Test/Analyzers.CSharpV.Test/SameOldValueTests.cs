@@ -133,7 +133,7 @@ internal sealed class SameOldValueTests
             public class Box(int size)
             {
                 /// <postcondition condition="size == old size + 1">The size is incremented.</postcondition>
-                public void Grow() => size++;
+                private void Grow() => size++;
             }
             """;
 

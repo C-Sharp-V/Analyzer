@@ -32,7 +32,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
             KnownTypes Types = new(start.Compilation);
 
             start.RegisterSyntaxNodeAction(
-                node => AnalyzeDeclaration(node, Types),
+                node => DeclarationContext.Analyze(node, declaration => AnalyzeDeclaration(declaration, Types)),
                 SyntaxKind.MethodDeclaration,
                 SyntaxKind.ConstructorDeclaration,
                 SyntaxKind.ClassDeclaration,
@@ -47,7 +47,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, KnownTypes types)
+    private static void AnalyzeDeclaration(DeclarationContext context, KnownTypes types)
     {
         List<ExceptionTag> TagList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => IsChecked(tag, types))];
 
@@ -66,7 +66,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
     private static bool IsChecked(ExceptionTag tag, KnownTypes types)
         => !SymbolEqualityComparer.Default.Equals(tag.Type, types.Exception) && !SymbolEqualityComparer.Default.Equals(tag.Type, types.NullReference);
 
-    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
+    private static void AnalyzeMethod(DeclarationContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
     {
         if (DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedCode Code)
             return;
@@ -76,7 +76,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
                 Report(context, Code.Kind, Code.Name, Tag);
     }
 
-    private static void AnalyzeProperty(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
+    private static void AnalyzeProperty(DeclarationContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
     {
         if (DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
             return;
@@ -97,14 +97,14 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
     }
 
     // The exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
-    private static bool CanAccessorThrow(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, CodeMember accessor, ExceptionTag tag)
+    private static bool CanAccessorThrow(DeclarationContext context, KnownTypes types, SemanticModelProvider models, CodeMember accessor, ExceptionTag tag)
         => accessor.Symbol.IsAbstract ||
            accessor.Symbol.IsExtern ||
            CanThrow(context, types, models, DocumentedCode.CreateForAccessor(accessor, context.CancellationToken), tag);
 
-    private static bool CanThrow(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, DocumentedCode code, ExceptionTag tag)
+    private static bool CanThrow(DeclarationContext context, KnownTypes types, SemanticModelProvider models, DocumentedCode code, ExceptionTag tag)
         => new ThrowSearch(models, types, tag.Type, context.CancellationToken).CanThrow(code);
 
-    private static void Report(SyntaxNodeAnalysisContext context, LocalizableString kind, string name, ExceptionTag tag)
+    private static void Report(DeclarationContext context, LocalizableString kind, string name, ExceptionTag tag)
         => context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnthrownException, tag.Attribute.GetLocation(), kind, name, tag.Type.Name));
 }

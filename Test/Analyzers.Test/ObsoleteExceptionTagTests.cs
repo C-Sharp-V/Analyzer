@@ -410,4 +410,47 @@ internal sealed class ObsoleteExceptionTagTests
             isCSharpV: true,
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentOutOfRangeException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
     }
+
+    // The text of the cref attribute is kept as it is written, and so is a condition that the developer already wrote.
+    [TestCase("{|#0:cref=\"System.ArgumentNullException, System.ArgumentException\"|}", "condition=\"\" cref=\"System.ArgumentNullException, System.ArgumentException\"")]
+    [TestCase("{|#0:cref=\"System.ArgumentNullException or other\"|}", "condition=\"\" cref=\"System.ArgumentNullException or other\"")]
+    [TestCase("{|#0:cref='System.ArgumentNullException'|}", "condition=\"\" cref='System.ArgumentNullException'")]
+    [TestCase("condition=\"x is not null\" {|#0:cref=\"System.ArgumentNullException\"|}", "condition=\"x is not null\" cref=\"System.ArgumentNullException\"")]
+    [TestCase("{|#0:cref=\"System.ArgumentNullException\"|} condition=\"x is not null\"", "cref=\"System.ArgumentNullException\" condition=\"x is not null\"")]
+    public async Task TestFixKeepsAttributes(string attributes, string fixedAttributes)
+    {
+        string Source = CreateTagSource($"<exception {attributes}>x must not be null.</exception>");
+        string FixedSource = CreateTagSource($"<precondition {fixedAttributes}>x must not be null.</precondition>");
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // Without an end tag, the element extends to the end of the comment, and changing it would write in the code that follows.
+    [Test]
+    public async Task TestOffersNoFixWithoutEndTag()
+    {
+        string Source = CreateTagSource("<exception {|#0:cref=\"System.ArgumentNullException\"|}>x must not be null.");
+
+        await AnalyzerVerifier.VerifyNoCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            AnalyzerVerifier.CSharpVConfigPath,
+            AnalyzerVerifier.CSharpVConfig,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    private static string CreateTagSource(string tag) => $$"""
+        namespace Sample;
+
+        public static class Checks
+        {
+            /// {{tag}}
+            public static void Check(string x)
+            {
+            }
+        }
+        """;
 }
