@@ -1,22 +1,24 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>netstandard2.0</TargetFrameworks>
+        <TargetFrameworks>roslyn5.3;roslyn5.12</TargetFrameworks>
+        <!-- Stryker does not support target framework aliases: coverage.bat sets MutationTest, to have only a build for Roslyn 5.12 with a regular target framework. -->
+        <TargetFrameworks Condition="'$(MutationTest)'=='true'">netstandard2.0</TargetFrameworks>
         <LangVersion>14</LangVersion>
         <Nullable>enable</Nullable>
         <Platforms>x64</Platforms>
 
         <AssemblyName>CSharpV.CodeFixes</AssemblyName>
         <RootNamespace>CSharpV.CodeFixes</RootNamespace>
-        <Version>2.2.1</Version>
+        <Version>2.2.2</Version>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
         <Title>C#V Code Fixes</Title>
         <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
         <Copyright>Copyright © 2026 C-Sharp-V</Copyright>
-        <AssemblyVersion>2.2.1.10</AssemblyVersion>
-        <FileVersion>2.2.1.10</FileVersion>
+        <AssemblyVersion>2.2.2.11</AssemblyVersion>
+        <FileVersion>2.2.2.11</FileVersion>
         <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 
@@ -29,6 +31,11 @@
         <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
         <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
         <IsRoslynComponent>true</IsRoslynComponent>
+    </PropertyGroup>
+
+    <!-- Code that uses the API of Roslyn 5.12 is compiled only in the build for this version. -->
+    <PropertyGroup Condition="'$(TargetFramework)'!='roslyn5.3'">
+        <DefineConstants>$(DefineConstants);ROSLYN_5_12</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(APPVEYOR)' == 'True'">
@@ -71,14 +78,21 @@
         </PackageReference>
     </ItemGroup>
 
-    <ItemGroup>
+    <!-- The version of Roslyn is the minimum version of the compiler that loads the build. -->
+    <ItemGroup Condition="'$(TargetFramework)'=='roslyn5.3'">
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.3.0">
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
     </ItemGroup>
 
+    <ItemGroup Condition="'$(TargetFramework)'!='roslyn5.3'">
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+    </ItemGroup>
+
     <ItemGroup>
-        <ProjectReference Include="..\Analyzers\Analyzers.csproj" />
+        <ProjectReference Include="..\Analyzers\Analyzers.csproj" SetTargetFramework="TargetFramework=$(TargetFramework)" />
     </ItemGroup>
 
     <!-- The class that gives access to the resources is generated when building, in the intermediate folder. -->

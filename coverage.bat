@@ -7,8 +7,12 @@ set TESTPROJECTNAME=%PROJECTNAME%.Test
 set CSHARPVTESTPROJECTNAME=%PROJECTNAME%.CSharpV.Test
 set PLATFORM=x64
 set CONFIGURATION=Debug
-set FRAMEWORK=net10.0
-set RESULTFILENAME=Coverage-%PROJECTNAME%.xml
+rem The target framework aliases of the two builds, one for each version of Roslyn.
+set OLDFRAMEWORK=roslyn5.3
+set FRAMEWORK=roslyn5.12
+set OLDRESULTFILENAME=Coverage-%PROJECTNAME%.%OLDFRAMEWORK%.xml
+set OLDRESULTFILEPATH="%~dp0Test\%TESTPROJECTNAME%\bin\%PLATFORM%\%CONFIGURATION%\%OLDFRAMEWORK%\%OLDRESULTFILENAME%"
+set RESULTFILENAME=Coverage-%PROJECTNAME%.%FRAMEWORK%.xml
 set RESULTFILEPATH="%~dp0Test\%TESTPROJECTNAME%\bin\%PLATFORM%\%CONFIGURATION%\%FRAMEWORK%\%RESULTFILENAME%"
 set CSHARPVRESULTFILENAME=Coverage-%PROJECTNAME%.CSharpV.xml
 set CSHARPVRESULTFILEPATH="%~dp0Test\%CSHARPVTESTPROJECTNAME%\bin\%PLATFORM%\%CONFIGURATION%\%FRAMEWORK%\%CSHARPVRESULTFILENAME%"
@@ -24,24 +28,31 @@ if not exist %REPORTGENERATOR_EXE% goto error_package_not_found
 
 if exist ".\Test\%TESTPROJECTNAME%\publish" rd /S /Q ".\Test\%TESTPROJECTNAME%\publish"
 
-dotnet build ./Test/%TESTPROJECTNAME% /p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK%
+dotnet build ./Test/%TESTPROJECTNAME% /p:Platform=%PLATFORM% -c %CONFIGURATION%
 dotnet build ./Test/%CSHARPVTESTPROJECTNAME% /p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK%
 
 if exist .\Test\%TESTPROJECTNAME%\*.log del .\Test\%TESTPROJECTNAME%\*.log
 if exist .\Test\%CSHARPVTESTPROJECTNAME%\*.log del .\Test\%CSHARPVTESTPROJECTNAME%\*.log
+if exist %OLDRESULTFILEPATH% del %OLDRESULTFILEPATH%
 if exist %RESULTFILEPATH% del %RESULTFILEPATH%
 if exist %CSHARPVRESULTFILEPATH% del %CSHARPVRESULTFILEPATH%
 
-rem Each test project writes its own report, since both cannot write the same file. The reports are merged below.
+rem Each run writes its own report, since two runs cannot write the same file. The reports are merged below. The two builds are tested one after the other, since some tests are skipped when another run has started a CAWD compiler.
+dotnet test --project ./Test/%TESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %OLDFRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %OLDRESULTFILEPATH%
+if errorlevel 1 goto error_tests_failed
 dotnet test --project ./Test/%TESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %RESULTFILEPATH%
 if errorlevel 1 goto error_tests_failed
 dotnet test --project ./Test/%CSHARPVTESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %CSHARPVRESULTFILEPATH%
 if errorlevel 1 goto error_tests_failed
 
-%REPORTGENERATOR_EXE% -reports:%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
+%REPORTGENERATOR_EXE% -reports:%OLDRESULTFILEPATH%;%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
 
-rem Both test projects run in the same session, so that a mutant counts as killed when the tests of either compiler kill it.
+rem Both test projects run in the same session, so that a mutant counts as killed when the tests of either compiler kill it. Only the build for the most recent Roslyn is mutated, since it has all the code of the other one.
+rem Stryker does not support target framework aliases: MutationTest replaces them with regular target frameworks in the projects, which are restored again afterwards.
+set MutationTest=true
 dotnet stryker --test-project ".\Test\%TESTPROJECTNAME%\%TESTPROJECTNAME%.csproj" --test-project ".\Test\%CSHARPVTESTPROJECTNAME%\%CSHARPVTESTPROJECTNAME%.csproj" --config-file ".\Test\%TESTPROJECTNAME%\stryker-config.json" --configuration:%CONFIGURATION% --reporter progress --reporter html --reporter json --output ".\Test\%TESTPROJECTNAME%"
+set MutationTest=
+dotnet restore
 if exist .\Test\%TESTPROJECTNAME%\.gitignore del .\Test\%TESTPROJECTNAME%\.gitignore
 
 echo.

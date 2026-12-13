@@ -57,6 +57,7 @@ public sealed class NoThrowViolationAnalyzer : DiagnosticAnalyzer
         List<DocumentationTag> TagList = [.. DocumentationTag.GetTags(context.Node)];
 
         if (!TagList.Any(tag => tag.LocalName == ContractTag.NoThrowName) ||
+            UnionHelper.IsUnionMember(context.Node) ||
             DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
         {
             return;

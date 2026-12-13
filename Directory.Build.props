@@ -1,0 +1,10 @@
+<Project>
+
+    <!-- The analyzer and the code fixes are built once for each version of Roslyn. Each version is a target framework alias of .NET Standard 2.0. These properties must be set before the SDK is imported, so they cannot be in the project files. -->
+    <PropertyGroup Condition="'$(TargetFramework)'=='roslyn5.3' or '$(TargetFramework)'=='roslyn5.12'">
+        <TargetFrameworkIdentifier>.NETStandard</TargetFrameworkIdentifier>
+        <TargetFrameworkVersion>v2.0</TargetFrameworkVersion>
+        <TargetFrameworkMoniker>.NETStandard,Version=v2.0</TargetFrameworkMoniker>
+    </PropertyGroup>
+
+</Project>

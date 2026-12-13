@@ -49,8 +49,12 @@ public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
     {
         List<ExceptionTag> ObsoleteList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => TypeHelper.IsOrDerivesFrom(tag.Type, argumentException))];
 
-        if (ObsoleteList.Count == 0 || DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is null)
+        if (ObsoleteList.Count == 0 ||
+            UnionHelper.IsUnionMember(context.Node) ||
+            DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is null)
+        {
             return;
+        }
 
         foreach (ExceptionTag Tag in ObsoleteList)
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.ObsoleteExceptionTag, Tag.Attribute.GetLocation(), Tag.Type.Name));

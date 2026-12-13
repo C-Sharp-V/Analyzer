@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <content>
-/// Reports contract tags on members other than methods, instance constructors, properties and indexers (CSV2000).
+/// Reports contract tags on members other than methods, instance constructors, properties and indexers, and on the members of unions (CSV2000).
 /// </content>
 public sealed partial class ContractTagAnalyzer
 {
@@ -15,6 +15,13 @@ public sealed partial class ContractTagAnalyzer
     {
         GetKindAndName(context.SemanticModel, member, out LocalizableString Kind, out string Name);
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.ContractTagNotSupported, tag.Name.GetLocation(), tag.Name.LocalName.ValueText, Kind, Name));
+    }
+
+    // A method, for example, is supported in other types, so the message names it as a member of a union.
+    private static void ReportNotSupportedInUnion(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, ContractTag tag)
+    {
+        GetKindAndName(context.SemanticModel, member, out _, out string Name);
+        context.ReportDiagnostic(Diagnostic.Create(Descriptors.ContractTagNotSupported, tag.Name.GetLocation(), tag.Name.LocalName.ValueText, MemberKind(nameof(Resources.MemberKindUnionMember)), Name));
     }
 
     private static void GetKindAndName(SemanticModel model, MemberDeclarationSyntax member, out LocalizableString kind, out string name)
@@ -58,6 +65,8 @@ public sealed partial class ContractTagAnalyzer
             (kind, name) = (MemberKind(nameof(Resources.MemberKindDelegate)), Delegate.Identifier.ValueText);
         else if (member is ExtensionBlockDeclarationSyntax Extension)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindExtensionBlock)), GetReceiverTypeName(Extension));
+        else if (UnionHelper.IsUnion(member))
+            kind = MemberKind(nameof(Resources.MemberKindUnion));
     }
 
     private static LocalizableResourceString MemberKind(string resourceName)

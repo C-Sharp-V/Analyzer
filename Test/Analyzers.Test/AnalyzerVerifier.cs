@@ -63,6 +63,19 @@ internal static class AnalyzerVerifier
         await Test.RunAsync().ConfigureAwait(false);
     }
 
+#if ROSLYN_5_12
+    public static async Task VerifyAsync<TAnalyzer>(string source, string otherSource, LanguageVersion languageVersion, bool isCSharpV, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+    {
+        CSharpAnalyzerTest<TAnalyzer, DefaultVerifier> Test = CreateAnalyzerTest<TAnalyzer>(source, isCSharpV, DocumentationMode.Diagnose);
+
+        Test.TestState.Sources.Add(otherSource);
+        Test.SolutionTransforms.Add((solution, projectId) => WithLanguageVersion(solution, projectId, languageVersion));
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+#endif
+
     public static async Task VerifyCodeFixAsync<TAnalyzer, TCodeFix>(string source, string fixedSource, bool isCSharpV, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
         where TCodeFix : CodeFixProvider, new()
@@ -162,4 +175,11 @@ internal static class AnalyzerVerifier
         => solution.GetProject(projectId)?.ParseOptions is ParseOptions Options
             ? solution.WithProjectParseOptions(projectId, Options.WithDocumentationMode(documentationMode))
             : solution;
+
+#if ROSLYN_5_12
+    private static Solution WithLanguageVersion(Solution solution, ProjectId projectId, LanguageVersion languageVersion)
+        => solution.GetProject(projectId)?.ParseOptions is CSharpParseOptions Options
+            ? solution.WithProjectParseOptions(projectId, Options.WithLanguageVersion(languageVersion))
+            : solution;
+#endif
 }

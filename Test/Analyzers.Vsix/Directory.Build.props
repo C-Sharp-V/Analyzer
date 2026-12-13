@@ -1,0 +1,10 @@
+<Project>
+
+    <!-- The extension ships the build of the analyzer for Roslyn 5.12. NuGet selects this build because the extension has the same target framework alias, here for .NET Framework 4.8.1. The project sets the alias after the SDK properties are imported, so this file cannot test it. This file replaces the one of the parent folder. -->
+    <PropertyGroup>
+        <TargetFrameworkIdentifier>.NETFramework</TargetFrameworkIdentifier>
+        <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+        <TargetFrameworkMoniker>.NETFramework,Version=v4.8.1</TargetFrameworkMoniker>
+    </PropertyGroup>
+
+</Project>

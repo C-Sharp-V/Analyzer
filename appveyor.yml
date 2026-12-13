@@ -22,6 +22,7 @@ init:
 environment:
   codecov_uploader_version: 0.8.0
   report_generator_version: 5.6.1
+  dotnet_sdk_version: 11.0.101
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   PACKAGE_PREFIX: C-Sharp-V
   # GitHub token, the same as the release deployments below, used to start the nuget.org publishing workflow.
@@ -32,8 +33,12 @@ matrix:
 # set this flag to immediately finish build once one of the jobs fails.
   fast_finish: true
 
+# The nuget.exe and the .NET SDK of the image do not support target framework aliases: a more recent SDK is installed, and restores the solution.
 before_build:
-  - nuget restore %APPVEYOR_PROJECT_NAME%.slnx
+  - ps: |
+      Invoke-WebRequest -UseBasicParsing -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile "$env:TEMP\dotnet-install.ps1"
+      & "$env:TEMP\dotnet-install.ps1" -Version $env:dotnet_sdk_version -InstallDir "$env:ProgramFiles\dotnet" -NoPath
+  - dotnet --version
   - nuget install CodecovUploader -Version %codecov_uploader_version% -OutputDirectory packages
   - nuget install ReportGenerator -Version %report_generator_version% -OutputDirectory packages
   - dotnet restore
@@ -42,8 +47,9 @@ configuration:
   - Release
   - Debug
 
-build:
-  project: $(APPVEYOR_PROJECT_NAME).slnx
+# The MSBuild of Visual Studio in the image is too old for this SDK. With dotnet build, the VSIX project is compiled, but the extension is not packaged.
+build_script:
+  - dotnet build %APPVEYOR_PROJECT_NAME%.slnx --no-restore -c %CONFIGURATION% -p:Platform=x64
 
 # The packages are built by Package\Package.csproj (GeneratePackageOnBuild), whose PackageVersion gives the release tag.
 after_build:
@@ -53,15 +59,16 @@ after_build:
       $env:VERSION_TAG = "v$version"
   - echo Version is "%VERSION_TAG%"
 
-# Each test project writes its own coverage report, since both cannot write the same file.
+# Each run writes its own coverage report, since two runs cannot write the same file. Analyzers.Test runs once for each build of the analyzer.
 before_test:
   - |-
     printf "@echo ************************************************************** Starting Tests..\n" > run-tests.bat
-    printf "dotnet test --project Test\\Analyzers.Test --no-build -p:Platform=x64 -c %CONFIGURATION% --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.xml || exit /b 1\n" >> run-tests.bat
+    printf "dotnet test --project Test\\Analyzers.Test --no-build -p:Platform=x64 -c %CONFIGURATION% -f roslyn5.3 --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.roslyn5.3.xml || exit /b 1\n" >> run-tests.bat
+    printf "dotnet test --project Test\\Analyzers.Test --no-build -p:Platform=x64 -c %CONFIGURATION% -f roslyn5.12 --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.roslyn5.12.xml || exit /b 1\n" >> run-tests.bat
     printf "dotnet test --project Test\\Analyzers.CSharpV.Test --no-build -p:Platform=x64 -c %CONFIGURATION% --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.CSharpV.xml || exit /b 1\n" >> run-tests.bat
   - |-
-    printf ".\packages\CodecovUploader.%codecov_uploader_version%\Tools\Codecov.exe -f ""Coverage-Analyzers.xml"" ""Coverage-Analyzers.CSharpV.xml""\n" > after-test.bat
-    printf ".\packages\ReportGenerator.%report_generator_version%\Tools\Net8.0\ReportGenerator.exe ""-reports:Coverage-Analyzers.xml;Coverage-Analyzers.CSharpV.xml"" -targetdir:.\CoverageReports ""-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes"" ""-filefilters:-*.g.cs"" -reporttypes:textsummary || exit /b 1\n" >> after-test.bat
+    printf ".\packages\CodecovUploader.%codecov_uploader_version%\Tools\Codecov.exe -f ""Coverage-Analyzers.roslyn5.3.xml"" ""Coverage-Analyzers.roslyn5.12.xml"" ""Coverage-Analyzers.CSharpV.xml""\n" > after-test.bat
+    printf ".\packages\ReportGenerator.%report_generator_version%\Tools\Net8.0\ReportGenerator.exe ""-reports:Coverage-Analyzers.roslyn5.3.xml;Coverage-Analyzers.roslyn5.12.xml;Coverage-Analyzers.CSharpV.xml"" -targetdir:.\CoverageReports ""-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes"" ""-filefilters:-*.g.cs"" -reporttypes:textsummary || exit /b 1\n" >> after-test.bat
 
 test_script:
   - if '%APPVEYOR_REPO_BRANCH%' == 'master' call run-tests.bat
