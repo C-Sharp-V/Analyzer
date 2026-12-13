@@ -469,6 +469,9 @@ In this rule, a *call* is any code that runs a member, explicitly or implicitly:
   * `GetAwaiter` and `GetResult` in `await`.
   * `Monitor.Enter` and `Monitor.Exit` in `lock`, or the `Lock` type methods when locking on a `System.Threading.Lock`.
   * `Deconstruct` in deconstructions.
+  * The `Count` or `Length` property and the indexer in a list pattern such as `[1, ..]`, and the `Slice` method, or `Substring` for a string, in a slice pattern that has a subpattern, such as `.. var rest`.
+  * The enumeration of a spread element, such as `.. items`. The members it runs are not known, so it is treated as a call with no known target, except for an array, whose enumeration throws nothing: only a user-defined conversion of its elements is then a call.
+  * The user-defined operators in the comparison of two tuples with `==` or `!=`. They are not known either, so the comparison is treated as a call with no known target, unless all elements of both tuples are numbers, `bool`, `char`, `string`, `object`, enums, nullable values of these types, or tuples of them.
   * `Add` in collection initializers.
   * The clone method in a `with` expression on a record.
   * The handler methods of an interpolated string handler, such as `AppendLiteral` and `AppendFormatted`.
@@ -487,6 +490,7 @@ It checks all `<exception>` documentation tags in a method and for each of them 
   * Division and remainder of `int` or `long` by `-1`, in any context, since `int.MinValue / -1` and `long.MinValue / -1` overflow (`OverflowException`). Unless the divisor is a constant other than `-1`, any `int` or `long` division or remainder can throw it.
   * Array creation with a size that is not a constant, since a negative size throws (`OverflowException`).
   * Array element access, including with an index from end such as `^1` (`IndexOutOfRangeException`). An indexer access, including on `Span<T>` or `List<T>`, is a call.
+  * Inline array element access with an index that is not a constant (`IndexOutOfRangeException`), or with a range (`ArgumentOutOfRangeException`). The compiler checks a constant index.
   * Assignment of an element of an array whose element type is a reference type, since array covariance allows the array to have a more derived element type (`ArrayTypeMismatchException`).
   * Explicit reference conversions and unboxing, including the implicit conversion to the iteration variable type of a `foreach` (`InvalidCastException`). The `as` and `is` operators do not throw.
   * Explicit conversion from a nullable value type `T?` to `T` (`InvalidOperationException`).

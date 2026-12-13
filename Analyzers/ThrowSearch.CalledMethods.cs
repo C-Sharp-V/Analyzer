@@ -14,7 +14,7 @@ internal sealed partial class ThrowSearch
 {
     private const string LockTypeName = "System.Threading.Lock";
 
-    // A null method is a call with no known target, such as a delegate or function pointer invocation.
+    // A null method is a call with no known target, such as a delegate or function pointer invocation, or a call that Roslyn does not expose.
     private IEnumerable<IMethodSymbol?> GetCalledMethods(IOperation operation) => operation switch
     {
         IInvocationOperation Invocation => [Invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? null : Invocation.TargetMethod],
@@ -34,6 +34,10 @@ internal sealed partial class ThrowSearch
         ILockOperation Lock => GetLockMethods(Lock),
         IDeconstructionAssignmentOperation Deconstruction => GetDeconstructionMethods(Deconstruction),
         IRecursivePatternOperation Pattern => OfMethods(Pattern.DeconstructSymbol as IMethodSymbol),
+        IListPatternOperation Pattern => OfMethods(GetReadMethod(Pattern.LengthSymbol), GetReadMethod(Pattern.IndexerSymbol)),
+        ISlicePatternOperation Pattern => OfMethods(GetReadMethod(Pattern.SliceSymbol)),
+        ITupleBinaryOperation Binary => IsPredefinedTuple(Binary.LeftOperand) && IsPredefinedTuple(Binary.RightOperand) ? [] : [null],
+        ISpreadOperation Spread => Spread.Operand.Type is IArrayTypeSymbol ? OfMethods(Spread.ElementConversion.MethodSymbol) : [null],
         IWithOperation With => OfMethods(With.CloneMethod),
         IImplicitIndexerReferenceOperation Indexer => GetImplicitIndexerMethods(Indexer),
         ICollectionExpressionOperation Collection => OfMethods(Collection.ConstructMethod),
@@ -42,6 +46,23 @@ internal sealed partial class ThrowSearch
 
     private static IEnumerable<IMethodSymbol?> OfMethods(params IMethodSymbol?[] methods)
         => methods.Where(method => method is not null);
+
+    // The symbol of a pattern is a property, an indexer or a method.
+    private static IMethodSymbol? GetReadMethod(ISymbol? symbol)
+        => symbol is IPropertySymbol Property ? Property.GetMethod : symbol as IMethodSymbol;
+
+    // The type of an operand is the one that is compared. The conversions of its elements to this type are not exposed, so the type before the conversion is checked too.
+    private static bool IsPredefinedTuple(IOperation operand)
+        => HasPredefinedEquality(operand.Type) && (operand is not IConversionOperation Conversion || IsPredefinedTuple(Conversion.Operand));
+
+    // The operators that compare the elements of tuples are not exposed, so only the types known to have no user-defined operator are treated as calling nothing.
+    private static bool HasPredefinedEquality(ITypeSymbol? type) => GetUnderlyingType(type) switch
+    {
+        INamedTypeSymbol { IsTupleType: true } Tuple => Tuple.TupleElements.All(element => HasPredefinedEquality(element.Type)),
+        ITypeSymbol { TypeKind: TypeKind.Enum } => true,
+        ITypeSymbol Type => IsIntegral(Type) || IsDecimal(Type) || Type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_String or SpecialType.System_Object,
+        _ => false,
+    };
 
     private IEnumerable<IMethodSymbol?> GetForEachMethods(IForEachLoopOperation loop)
     {

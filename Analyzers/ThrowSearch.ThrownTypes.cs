@@ -14,6 +14,8 @@ using Microsoft.CodeAnalysis.Operations;
 /// </content>
 internal sealed partial class ThrowSearch
 {
+    private const string RangeTypeName = "System.Range";
+
     private IEnumerable<ITypeSymbol> GetThrownTypes(IOperation operation)
     {
         IEnumerable<INamedTypeSymbol?> TypeList = operation switch
@@ -25,6 +27,7 @@ internal sealed partial class ThrowSearch
             IConversionOperation Conversion => GetConversionExceptions(Conversion),
             IArrayCreationOperation Creation => Creation.DimensionSizes.Any(size => !size.ConstantValue.HasValue) ? [types.Overflow] : [],
             IArrayElementReferenceOperation => [types.IndexOutOfRange],
+            IInlineArrayAccessOperation Access => GetInlineArrayExceptions(Access),
             ISimpleAssignmentOperation { Target: IArrayElementReferenceOperation { Type.IsReferenceType: true } } => [types.ArrayTypeMismatch],
             IForEachLoopOperation Loop => GetForEachExceptions(Loop),
             ISwitchExpressionOperation { IsExhaustive: false } => [types.SwitchExpression],
@@ -86,6 +89,12 @@ internal sealed partial class ThrowSearch
 
         return [.. TypeList];
     }
+
+    // The compiler checks a constant index. A range gets a slice of a span, which throws another exception than an index.
+    private INamedTypeSymbol?[] GetInlineArrayExceptions(IInlineArrayAccessOperation operation)
+        => operation.Argument.ConstantValue.HasValue ? [] :
+           operation.Argument.Type?.ToDisplayString() == RangeTypeName ? [types.ArgumentOutOfRange] :
+           [types.IndexOutOfRange];
 
     private INamedTypeSymbol?[] GetForEachExceptions(IForEachLoopOperation loop)
     {
