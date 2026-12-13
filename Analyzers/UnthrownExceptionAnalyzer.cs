@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// Reports exceptions that a method, a constructor or an accessor documents but cannot throw (CSV1002).
+/// Reports exceptions that a method, a constructor, a property or an indexer documents but cannot throw (CSV1002).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
@@ -73,7 +73,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
 
         foreach (ExceptionTag Tag in tagList)
             if (!CanThrow(context, types, models, Code, Tag))
-                Report(context, Code, Tag);
+                Report(context, Code.Kind, Code.Name, Tag);
     }
 
     private static void AnalyzeProperty(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, List<ExceptionTag> tagList)
@@ -81,25 +81,30 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
         if (DocumentedMember.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedMember Documented)
             return;
 
-        // A tag must hold for each accessor it covers, and the exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
         foreach (ExceptionTag Tag in tagList)
         {
-            foreach (CodeMember Member in Documented.GetCoveredMembers(Tag.Tag, out _).Where(member => !member.Symbol.IsAbstract && !member.Symbol.IsExtern))
-            {
-                DocumentedCode Code = DocumentedCode.CreateForAccessor(Member, context.CancellationToken);
+            ImmutableArray<CodeMember> CoveredMembers = Documented.GetCoveredMembers(Tag.Tag, out _);
 
-                if (!CanThrow(context, types, models, Code, Tag))
-                {
-                    Report(context, Code, Tag);
-                    break;
-                }
-            }
+            // A tag without an accessor attribute doesn't say which accessor throws, so it is valid if any of them can.
+            if (CoveredMembers.IsEmpty || CoveredMembers.Any(member => CanAccessorThrow(context, types, models, member, Tag)))
+                continue;
+
+            if (CoveredMembers.Length == 1)
+                Report(context, CoveredMembers[0].CapitalizedKind, CoveredMembers[0].Name, Tag);
+            else
+                Report(context, Documented.Kind, Documented.Name, Tag);
         }
     }
+
+    // The exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
+    private static bool CanAccessorThrow(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, CodeMember accessor, ExceptionTag tag)
+        => accessor.Symbol.IsAbstract ||
+           accessor.Symbol.IsExtern ||
+           CanThrow(context, types, models, DocumentedCode.CreateForAccessor(accessor, context.CancellationToken), tag);
 
     private static bool CanThrow(SyntaxNodeAnalysisContext context, KnownTypes types, SemanticModelProvider models, DocumentedCode code, ExceptionTag tag)
         => new ThrowSearch(models, types, tag.Type, context.CancellationToken).CanThrow(code);
 
-    private static void Report(SyntaxNodeAnalysisContext context, DocumentedCode code, ExceptionTag tag)
-        => context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnthrownException, tag.Attribute.GetLocation(), code.Kind, code.Name, tag.Type.Name));
+    private static void Report(SyntaxNodeAnalysisContext context, LocalizableString kind, string name, ExceptionTag tag)
+        => context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnthrownException, tag.Attribute.GetLocation(), kind, name, tag.Type.Name));
 }

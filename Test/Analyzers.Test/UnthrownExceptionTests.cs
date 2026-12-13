@@ -1366,10 +1366,12 @@ internal sealed class UnthrownExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
-    // A tag without an accessor attribute must hold for each accessor, and the first one that cannot throw is named.
-    [TestCase("", "get => Text; set => Write(value);", "Getter of property 'Content'")]
-    [TestCase("", "get => Read(); set => Text = value;", "Setter of property 'Content'")]
-    [TestCase("", "get; set;", "Getter of property 'Content'")]
+    // A tag without an accessor attribute is reported only if no accessor can throw. It names the property, or its only accessor.
+    [TestCase("", "get => Text; set => Text = value;", "Property 'Content'")]
+    [TestCase("", "get; set;", "Property 'Content'")]
+    [TestCase("", "get; init;", "Property 'Content'")]
+    [TestCase("", "get => Text;", "Getter of property 'Content'")]
+    [TestCase("", "set => Text = value;", "Setter of property 'Content'")]
     [TestCase(" accessor=\"set\"", "get => Read(); set => Text = value;", "Setter of property 'Content'")]
     [TestCase(" accessor=\"get\"", "get => Text; init => Write(value);", "Getter of property 'Content'")]
     public async Task TestReportsAccessorThatCannotThrow(string accessor, string accessors, string name)
@@ -1400,6 +1402,9 @@ internal sealed class UnthrownExceptionTests
     }
 
     [TestCase("", "get => Read(); set => Write(value);")]
+    [TestCase("", "get => Text; set => Write(value);")]
+    [TestCase("", "get => Read(); set => Text = value;")]
+    [TestCase("", "get; init => field = value ?? throw new IOException();")]
     [TestCase(" accessor=\"set\"", "get => Text; set => Write(value);")]
     [TestCase(" accessor=\"set\"", "get => Text; init => Write(value);")]
     [TestCase(" accessor=\"get\"", "get => Read(); set => Text = value;")]
@@ -1448,6 +1453,33 @@ internal sealed class UnthrownExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Getter of indexer 'this[int]' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsIndexerWithTwoAccessorsThatCannotThrow()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Table
+            {
+                private int First;
+
+                /// <summary>Gets or sets a value.</summary>
+                /// <param name="index">The index of the value.</param>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The table cannot be read.</exception>
+                public int this[int index]
+                {
+                    get => First;
+                    set => First = value;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Indexer 'this[int]' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
     // The exceptions of an accessor without a body are thrown by implementations the analyzer does not see.
