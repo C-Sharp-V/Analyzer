@@ -439,11 +439,11 @@ It is not reported for a method without a body, such as an abstract method or ac
 public static int Sum(int a, int b) => a + b;
 ```
 
-On a property or an indexer, an `<exception>` tag is checked against each accessor it covers, as stated in the introduction of this section, and must hold for each of them: a tag without an `accessor` attribute documents an exception of every accessor. Accessors without a body, as described above, are not checked. The diagnostic is reported once per tag, and its message names the first accessor for which the check fails, the `get` accessor before the `set` or `init` accessor. A tag that covers no accessor is not checked.
+On a property or an indexer, an `<exception>` tag is checked against the accessors it covers, as stated in the introduction of this section, and the diagnostic is reported only if none of them can throw the exception. A tag without an `accessor` attribute, as in the usual .NET documentation, doesn't say which accessor throws the exception: it is valid if any accessor can throw it. An accessor without a body, as described above, is assumed to throw it. The diagnostic is reported once per tag. Its message names the accessor if the tag covers only one, and the property or the indexer otherwise. A tag that covers no accessor is not checked.
 
 ```cs
 /// <summary>Gets or sets the content of the file.</summary>
-/// <exception cref="System.IO.IOException">The file cannot be written.</exception> // CSV1002: Getter of property 'Content' documents 'IOException', which it cannot throw
+/// <exception cref="System.IO.IOException" accessor="get">The file cannot be written.</exception> // CSV1002: Getter of property 'Content' documents 'IOException', which it cannot throw
 public string Content
 {
     get => Text;
@@ -451,7 +451,7 @@ public string Content
 }
 ```
 
-To fix the diagnostic, restrict the tag to the accessor that can throw the exception, with `accessor="set"`.
+To fix the diagnostic, name the accessor that can throw the exception, with `accessor="set"`, or remove the attribute.
 
 In this rule, a *call* is any code that runs a member, explicitly or implicitly:
 + Method invocations, including extension methods, local functions and lambdas.
