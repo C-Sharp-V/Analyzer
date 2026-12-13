@@ -25,7 +25,7 @@ Note: step 1 is only required if you want to use the background verification fea
 
 ```xml
 <ItemGroup>
-    <PackageReference Include="C-Sharp-V.Analyzer" Version="2.2.2">
+    <PackageReference Include="C-Sharp-V.Analyzer" Version="2.2.3">
         <PrivateAssets>all</PrivateAssets>
     </PackageReference>
 </ItemGroup>
