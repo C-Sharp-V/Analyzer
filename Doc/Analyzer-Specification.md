@@ -462,7 +462,8 @@ In this rule, a *call* is any code that runs a member, explicitly or implicitly:
   * The `get` accessor in all other cases.
   * A property or an indexer that returns a reference has no setter: all its accesses call its `get` accessor.
 + Event `add`, `remove` and invocation.
-+ User-defined operators and conversions.
++ User-defined operators and conversions, including the conversions of the left operand of `??`, of the target of a compound assignment, of the iteration variable of a `foreach`, and of the elements of a tuple. The conversions made by `++` and `--` on a type that has no such operator are not known, so the operation is treated as a call with no known target.
++ Operations on a `dynamic` value: operators, conversions from `dynamic` and `await`, in addition to invocations and member accesses. They are treated as calls with no known target.
 + Implicit calls:
   * `GetEnumerator`, `MoveNext` and `Current` in `foreach`, and `GetAsyncEnumerator`, `MoveNextAsync` and `Current` in `await foreach`.
   * `Dispose` in `using` and `foreach`, and `DisposeAsync` in `await using` and `await foreach`.
@@ -473,6 +474,8 @@ In this rule, a *call* is any code that runs a member, explicitly or implicitly:
   * The enumeration of a spread element, such as `.. items`. The members it runs are not known, so it is treated as a call with no known target, except for an array, whose enumeration throws nothing: only a user-defined conversion of its elements is then a call.
   * The user-defined operators in the comparison of two tuples with `==` or `!=`. They are not known either, so the comparison is treated as a call with no known target, unless all elements of both tuples are numbers, `bool`, `char`, `string`, `object`, enums, nullable values of these types, or tuples of them.
   * `Add` in collection initializers.
+  * The formatting of a value in an interpolated string such as `$"{value}"`, or in a string concatenation with `+` or `+=`. The member that runs, such as `ToString`, is not known, so it is treated as a call with no known target, unless the value is a constant, or a number, `bool`, `char`, `string`, an enum, or a nullable value of these types, without a format string.
+  * `GetPinnableReference` in a `fixed` statement, treated as a call with no known target. Pinning an array or a string, or taking an address, calls nothing.
   * The clone method in a `with` expression on a record.
   * The handler methods of an interpolated string handler, such as `AppendLiteral` and `AppendFormatted`.
 
@@ -494,6 +497,8 @@ It checks all `<exception>` documentation tags in a method and for each of them 
   * Assignment of an element of an array whose element type is a reference type, since array covariance allows the array to have a more derived element type (`ArrayTypeMismatchException`).
   * Explicit reference conversions and unboxing, including the implicit conversion to the iteration variable type of a `foreach` (`InvalidCastException`). The `as` and `is` operators do not throw.
   * Explicit conversion from a nullable value type `T?` to `T` (`InvalidOperationException`).
+  * Explicit conversion of an element of a tuple (`OverflowException`, `InvalidCastException` and `InvalidOperationException`, without distinction).
+  * An index from end `^n`, unless `n` is a constant that is not negative (`ArgumentOutOfRangeException`).
   * A `switch` expression that does not handle all values of its input (`SwitchExpressionException`, which derives from `InvalidOperationException`).
   * Access to a static member, or creation of an instance, of a type that has a static constructor or static field initializers (`TypeInitializationException`).
 

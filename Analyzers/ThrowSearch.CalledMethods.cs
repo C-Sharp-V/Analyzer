@@ -22,11 +22,13 @@ internal sealed partial class ThrowSearch
         IFunctionPointerInvocationOperation or ITypeParameterObjectCreationOperation or IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation or IDynamicMemberReferenceOperation => [null],
         IPropertyReferenceOperation Property => GetAccessors(Property, Property.Property),
         IEventAssignmentOperation { EventReference: IEventReferenceOperation Reference } Assignment => OfMethods(Assignment.Adds ? Reference.Event.AddMethod : Reference.Event.RemoveMethod),
-        IBinaryOperation Binary => OfMethods(Binary.OperatorMethod),
-        IUnaryOperation Unary => OfMethods(Unary.OperatorMethod),
-        IIncrementOrDecrementOperation Increment => OfMethods(Increment.OperatorMethod),
-        ICompoundAssignmentOperation Compound => OfMethods(Compound.OperatorMethod),
-        IConversionOperation Conversion => OfMethods(Conversion.OperatorMethod),
+        IBinaryOperation Binary => GetBinaryMethods(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.OperatorMethod),
+        IUnaryOperation Unary => IsDynamic(Unary.Operand) ? [null] : OfMethods(Unary.OperatorMethod),
+        IIncrementOrDecrementOperation Increment => GetIncrementMethods(Increment),
+        ICompoundAssignmentOperation Compound => [.. GetBinaryMethods(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.OperatorMethod), .. OfMethods(Compound.InConversion.MethodSymbol, Compound.OutConversion.MethodSymbol)],
+        IConversionOperation Conversion => GetConversionMethods(Conversion),
+        ICoalesceOperation Coalesce => OfMethods(Coalesce.ValueConversion.MethodSymbol),
+        IInterpolationOperation Interpolation => Interpolation.FormatString is null && IsFormattedWithoutCall(Interpolation.Expression) ? [] : [null],
         IForEachLoopOperation Loop => GetForEachMethods(Loop),
         IUsingOperation Using => GetDisposeMethods(Using.Resources),
         IUsingDeclarationOperation UsingDeclaration => GetDisposeMethods(UsingDeclaration.DeclarationGroup),
@@ -41,6 +43,7 @@ internal sealed partial class ThrowSearch
         IWithOperation With => OfMethods(With.CloneMethod),
         IImplicitIndexerReferenceOperation Indexer => GetImplicitIndexerMethods(Indexer),
         ICollectionExpressionOperation Collection => OfMethods(Collection.ConstructMethod),
+        { Syntax: FixedStatementSyntax Fixed } => GetFixedMethods(Fixed),
         _ => [],
     };
 
@@ -59,8 +62,7 @@ internal sealed partial class ThrowSearch
     private static bool HasPredefinedEquality(ITypeSymbol? type) => GetUnderlyingType(type) switch
     {
         INamedTypeSymbol { IsTupleType: true } Tuple => Tuple.TupleElements.All(element => HasPredefinedEquality(element.Type)),
-        ITypeSymbol { TypeKind: TypeKind.Enum } => true,
-        ITypeSymbol Type => IsIntegral(Type) || IsDecimal(Type) || Type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_String or SpecialType.System_Object,
+        ITypeSymbol Type => IsSimpleType(Type) || Type.SpecialType == SpecialType.System_Object,
         _ => false,
     };
 
@@ -71,7 +73,7 @@ internal sealed partial class ThrowSearch
 
         ForEachStatementInfo Info = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement);
 
-        return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod);
+        return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod, Info.ElementConversion.MethodSymbol);
     }
 
     private IEnumerable<IMethodSymbol?> GetDisposeMethods(IOperation resources)
@@ -104,7 +106,7 @@ internal sealed partial class ThrowSearch
 
         AwaitExpressionInfo Info = models.GetModel(Expression.SyntaxTree).GetAwaitExpressionInfo(Expression);
 
-        return OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
+        return Info.IsDynamic ? [null] : OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
     }
 
     private IEnumerable<IMethodSymbol?> GetLockMethods(ILockOperation operation)
@@ -134,6 +136,9 @@ internal sealed partial class ThrowSearch
     {
         if (info.Method is not null)
             methodList.Add(info.Method);
+
+        if (info.Conversion?.MethodSymbol is IMethodSymbol ConversionMethod)
+            methodList.Add(ConversionMethod);
 
         foreach (DeconstructionInfo Nested in info.Nested)
             AddDeconstructionMethods(Nested, methodList);

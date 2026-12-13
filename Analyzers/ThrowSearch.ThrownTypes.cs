@@ -22,6 +22,7 @@ internal sealed partial class ThrowSearch
         {
             IBinaryOperation Binary => GetArithmeticExceptions(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.IsChecked, Binary.OperatorMethod),
             ICompoundAssignmentOperation Compound => GetArithmeticExceptions(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.IsChecked, Compound.OperatorMethod),
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } Unary => IsConstant(Unary.Operand, value => value >= 0) ? [] : [types.ArgumentOutOfRange],
             IUnaryOperation Unary => Unary.IsChecked ? [types.Overflow] : [],
             IIncrementOrDecrementOperation Increment => Increment.IsChecked || IsDecimal(Increment.Target.Type) ? [types.Overflow] : [],
             IConversionOperation Conversion => GetConversionExceptions(Conversion),
@@ -77,6 +78,10 @@ internal sealed partial class ThrowSearch
 
         Conversion Conversion = operation.GetConversion();
         List<INamedTypeSymbol?> TypeList = [];
+
+        // An explicit conversion of the elements of a tuple can throw any of the exceptions below.
+        if (GetTupleConversions(operation.Operand.Type, operation.Type).Any(conversion => conversion.IsExplicit))
+            return [types.Overflow, types.InvalidCast, types.InvalidOperation];
 
         if (operation.IsChecked || (Conversion.IsNumeric && (IsDecimal(operation.Type) || IsDecimal(operation.Operand.Type))))
             TypeList.Add(types.Overflow);

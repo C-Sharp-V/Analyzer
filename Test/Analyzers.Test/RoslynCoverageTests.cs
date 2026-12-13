@@ -58,13 +58,14 @@ internal sealed class RoslynCoverageTests
         typeof(NamespaceDeclarationSyntax),
     ];
 
-    // The operations that call a member or throw an exception, in GetCalledMethods or GetThrownTypes.
+    // The operations that call a member or throw an exception, in GetCalledMethods or GetThrownTypes. A fixed statement has no kind of its own, only None.
     private static readonly OperationKind[] HandledOperationList =
     [
         OperationKind.ArrayCreation,
         OperationKind.ArrayElementReference,
         OperationKind.Await,
         OperationKind.Binary,
+        OperationKind.Coalesce,
         OperationKind.CollectionExpression,
         OperationKind.CompoundAssignment,
         OperationKind.Conversion,
@@ -81,11 +82,13 @@ internal sealed class RoslynCoverageTests
         OperationKind.ImplicitIndexerReference,
         OperationKind.Increment,
         OperationKind.InlineArrayAccess,
+        OperationKind.Interpolation,
         OperationKind.Invocation,
         OperationKind.ListPattern,
         OperationKind.Lock,
         OperationKind.Loop,
         OperationKind.MethodReference,
+        OperationKind.None,
         OperationKind.ObjectCreation,
         OperationKind.PropertyReference,
         OperationKind.RecursivePattern,
@@ -191,14 +194,6 @@ internal sealed class RoslynCoverageTests
 #if ROSLYN_5_12
         OperationKind.CollectionExpressionElementsPlaceholder,
 #endif
-    ];
-
-    // The operations that can call a member, such as ToString in an interpolation, and that ThrowSearch does not handle yet.
-    private static readonly OperationKind[] MissedOperationList =
-    [
-        OperationKind.Coalesce,
-        OperationKind.Interpolation,
-        OperationKind.None,
     ];
 
     // The expressions that HasSideEffect rejects in a condition.
@@ -329,7 +324,7 @@ internal sealed class RoslynCoverageTests
     {
         // Some kinds have two names for the same value.
         IEnumerable<string> OperationList = GetNames([.. Enum.GetValues<OperationKind>().Distinct()]);
-        IEnumerable<string> KnownList = [.. GetNames([.. HandledOperationList, .. IgnoredOperationList, .. MissedOperationList]), .. ObsoleteOperationList];
+        IEnumerable<string> KnownList = [.. GetNames([.. HandledOperationList, .. IgnoredOperationList]), .. ObsoleteOperationList];
 
         Assert.That(OperationList, Is.EquivalentTo(KnownList));
     }
