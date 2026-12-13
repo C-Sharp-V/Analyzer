@@ -58,21 +58,8 @@ public sealed class ResultLocalAnalyzer : DiagnosticAnalyzer
         => body.DescendantNodes(p => p is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
                .OfType<ReturnStatementSyntax>();
 
+    // In return ref result, the parser makes ref result an expression.
     private static bool IsResultName(ExpressionSyntax expression)
-    {
-        while (true)
-        {
-            switch (expression)
-            {
-                case ParenthesizedExpressionSyntax Parenthesized:
-                    expression = Parenthesized.Expression;
-                    break;
-                case PostfixUnaryExpressionSyntax Postfix when Postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
-                    expression = Postfix.Operand;
-                    break;
-                default:
-                    return expression is IdentifierNameSyntax Name && Name.Identifier.ValueText == ResultName;
-            }
-        }
-    }
+        => SyntaxHelper.Unwrap(expression is RefExpressionSyntax Reference ? Reference.Expression : expression) is IdentifierNameSyntax Name &&
+           Name.Identifier.ValueText == ResultName;
 }

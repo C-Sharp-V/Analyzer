@@ -1,9 +1,11 @@
 namespace CSharpV.Analyzers;
 
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 /// <summary>
-/// Compares the accessibility of symbols, taking the accessibility of their containing types into account.
+/// Compares the accessibility of symbols.
 /// </summary>
 internal static class AccessibilityHelper
 {
@@ -11,42 +13,90 @@ internal static class AccessibilityHelper
     /// Checks whether a symbol is at least as accessible as another symbol.
     /// </summary>
     /// <param name="symbol">The symbol to check.</param>
-    /// <param name="other">The symbol to compare with.</param>
+    /// <param name="other">The symbol to compare with. An explicit interface implementation has the accessibility of the member it implements, restricted by that of its containing type.</param>
     /// <returns><see langword="true"/> if <paramref name="symbol"/> is accessible everywhere <paramref name="other"/> is; otherwise, <see langword="false"/>.</returns>
     public static bool IsAtLeastAsAccessible(ISymbol symbol, ISymbol other)
-        => IsAtLeastAsAccessible(GetEffectiveAccessibility(symbol), GetEffectiveAccessibility(other));
+    {
+        List<AccessConstraint> OtherList = GetConstraints(other);
+
+        return GetConstraints(symbol).TrueForAll(constraint => IsImplied(constraint, OtherList)) &&
+               (!IsFileLocal(symbol) || IsFileLocal(other) || OtherList.Exists(IsPrivateInOneFile));
+    }
 
     /// <summary>
-    /// Gets the accessibility of a symbol, restricted by the accessibility of its containing types.
+    /// Checks whether the private members of a type are accessible everywhere a symbol is.
     /// </summary>
-    /// <param name="symbol">The symbol.</param>
-    /// <returns>The effective accessibility of the symbol.</returns>
-    public static Accessibility GetEffectiveAccessibility(ISymbol symbol)
+    /// <param name="type">The type.</param>
+    /// <param name="other">The symbol to compare with.</param>
+    /// <returns><see langword="true"/> if the private members of <paramref name="type"/> are accessible everywhere <paramref name="other"/> is; otherwise, <see langword="false"/>.</returns>
+    public static bool ArePrivateMembersAccessible(INamedTypeSymbol type, ISymbol other)
+        => IsImplied(new AccessConstraint(Accessibility.Private, GetScope(type)), GetConstraints(other));
+
+    private static List<AccessConstraint> GetConstraints(ISymbol symbol)
     {
-        Accessibility Result = symbol.DeclaredAccessibility;
+        List<AccessConstraint> ConstraintList = [];
 
-        for (INamedTypeSymbol? Container = symbol.ContainingType; Container is not null; Container = Container.ContainingType)
-            Result = Restrict(Result, Container.DeclaredAccessibility);
+        for (ISymbol? Current = symbol; Current is not null; Current = Current.ContainingType)
+        {
+            // C# declares an explicit implementation as private, but any client of the interface can call it.
+            if (Current is IMethodSymbol { ExplicitInterfaceImplementations: [IMethodSymbol ImplementedMethod, ..] })
+                ConstraintList.AddRange(GetConstraints(ImplementedMethod));
+            else
+                ConstraintList.Add(new AccessConstraint(Current.DeclaredAccessibility, GetScope(Current.ContainingType)));
+        }
 
-        return Result;
+        return ConstraintList;
     }
 
-    private static bool IsAtLeastAsAccessible(Accessibility first, Accessibility second)
-        => first == second ||
-           first == Accessibility.Public ||
-           second == Accessibility.Private ||
-           (first == Accessibility.ProtectedOrInternal && second != Accessibility.Public) ||
-           (second == Accessibility.ProtectedAndInternal && first != Accessibility.Private);
+    // The private members of an extension block are accessible in the static class that contains it.
+    private static INamedTypeSymbol? GetScope(INamedTypeSymbol? type)
+        => type is { TypeKind: TypeKind.Extension } ? type.ContainingType : type?.OriginalDefinition;
 
-    private static Accessibility Restrict(Accessibility first, Accessibility second)
+    // Checks whether all the places that a list of constraints allows are allowed by another constraint.
+    private static bool IsImplied(AccessConstraint constraint, List<AccessConstraint> otherList) => constraint.Accessibility switch
     {
-        if (IsAtLeastAsAccessible(first, second))
-            return second;
+        Accessibility.Private => otherList.Exists(other => other.Accessibility == Accessibility.Private && GetContainers(other.Type).Any(container => IsSame(container, constraint.Type))),
+        Accessibility.Protected => IsProtectedImplied(constraint, otherList),
+        Accessibility.Internal => IsInternalImplied(otherList),
+        Accessibility.ProtectedAndInternal => IsProtectedImplied(constraint, otherList) && IsInternalImplied(otherList),
+        Accessibility.ProtectedOrInternal => IsProtectedImplied(constraint, otherList) ||
+                                             IsInternalImplied(otherList) ||
+                                             otherList.Exists(other => other.Accessibility == Accessibility.ProtectedOrInternal && DerivesFrom(other.Type, constraint.Type)),
+        Accessibility.NotApplicable or Accessibility.Public or _ => true,
+    };
 
-        if (IsAtLeastAsAccessible(second, first))
-            return first;
+    private static bool IsInternalImplied(List<AccessConstraint> otherList)
+        => otherList.Exists(other => other.Accessibility is Accessibility.Private or Accessibility.Internal or Accessibility.ProtectedAndInternal);
 
-        // Only protected and internal are not comparable, and a member that is both is visible to derived types of the same assembly.
-        return Accessibility.ProtectedAndInternal;
+    // A protected member is accessible in the types nested in a derived type too, but not in the types that derive from them.
+    private static bool IsProtectedImplied(AccessConstraint constraint, List<AccessConstraint> otherList)
+        => otherList.Exists(other => (other.Accessibility is Accessibility.Protected or Accessibility.ProtectedAndInternal && DerivesFrom(other.Type, constraint.Type)) ||
+                                     (other.Accessibility == Accessibility.Private && GetContainers(other.Type).Any(container => DerivesFrom(container, constraint.Type))));
+
+    private static IEnumerable<INamedTypeSymbol> GetContainers(INamedTypeSymbol? type)
+    {
+        for (INamedTypeSymbol? Current = type; Current is not null; Current = Current.ContainingType)
+            yield return Current;
     }
+
+    private static bool DerivesFrom(INamedTypeSymbol? type, INamedTypeSymbol? baseType)
+    {
+        for (INamedTypeSymbol? Current = type; Current is not null; Current = Current.BaseType)
+            if (IsSame(Current, baseType))
+                return true;
+
+        return type is not null && type.AllInterfaces.Any(item => IsSame(item, baseType));
+    }
+
+    // A condition is bound in a copy of the compilation, whose symbols are never equal to those of the original, so types are compared by their identifier.
+    private static bool IsSame(INamedTypeSymbol? type, INamedTypeSymbol? other)
+        => type is not null && other is not null && type.OriginalDefinition.GetDocumentationCommentId() == other.OriginalDefinition.GetDocumentationCommentId();
+
+    private static bool IsFileLocal(ISymbol symbol)
+        => GetContainers(symbol as INamedTypeSymbol ?? symbol.ContainingType).Any(type => type.IsFileLocal);
+
+    // The parts of a partial type can be in several files.
+    private static bool IsPrivateInOneFile(AccessConstraint constraint)
+        => constraint is { Accessibility: Accessibility.Private, Type: INamedTypeSymbol Type } &&
+           Type.DeclaringSyntaxReferences.Select(reference => reference.SyntaxTree).Distinct().Count() == 1;
 }

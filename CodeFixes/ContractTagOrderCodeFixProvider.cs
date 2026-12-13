@@ -46,12 +46,16 @@ public sealed class ContractTagOrderCodeFixProvider : CodeFixProvider
         {
             SyntaxNode Node = Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true);
 
-            if (Node.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>() is not DocumentationCommentTriviaSyntax Comment)
+            if (Node.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>() is not DocumentationCommentTriviaSyntax Comment ||
+                Comment.ParentTrivia.Token.Parent?.FirstAncestorOrSelf<MemberDeclarationSyntax>() is not MemberDeclarationSyntax Member)
+            {
                 continue;
+            }
 
-            List<DocumentationTag> TagList = ContractTagOrder.GetOrderedTags(Comment);
+            List<DocumentationTag> TagList = ContractTagOrder.GetOrderedTags(Member);
 
-            if (!TagList.All(tag => HasOwnLines(tag.Node, Comment, Text)))
+            // Moving a tag from a documentation comment to another is left to the developer.
+            if (!TagList.All(tag => Comment.Content.Contains(tag.Node)) || !TagList.All(tag => HasOwnLines(tag.Node, Comment, Text)))
                 continue;
 
             CodeAction Action = CodeAction.Create(

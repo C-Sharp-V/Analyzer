@@ -32,7 +32,7 @@ public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
                 return;
 
             start.RegisterSyntaxNodeAction(
-                node => AnalyzeDeclaration(node, ArgumentException),
+                node => DeclarationContext.Analyze(node, declaration => AnalyzeDeclaration(declaration, ArgumentException)),
                 SyntaxKind.MethodDeclaration,
                 SyntaxKind.ConstructorDeclaration,
                 SyntaxKind.ClassDeclaration,
@@ -45,7 +45,7 @@ public sealed class ObsoleteExceptionTagAnalyzer : DiagnosticAnalyzer
     }
 
     // The diagnostic is reported only on members that support <precondition>, which replaces the tag.
-    private static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context, INamedTypeSymbol argumentException)
+    private static void AnalyzeDeclaration(DeclarationContext context, INamedTypeSymbol argumentException)
     {
         List<ExceptionTag> ObsoleteList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => TypeHelper.IsOrDerivesFrom(tag.Type, argumentException))];
 

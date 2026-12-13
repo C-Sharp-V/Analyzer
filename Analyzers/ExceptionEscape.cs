@@ -54,15 +54,25 @@ internal static class ExceptionEscape
            (catchClause.Declaration is null ||
             (model.GetTypeInfo(catchClause.Declaration.Type, cancellationToken).Type is ITypeSymbol CaughtType && TypeHelper.IsOrDerivesFrom(exceptionType, CaughtType)));
 
+    // A throw expression runs if the statement that contains it does.
     private static bool Rethrows(SemanticModel model, CatchClauseSyntax catchClause)
         => catchClause.Block.DescendantNodes(node => !IsFunctionBoundary(node))
-                            .OfType<ThrowStatementSyntax>()
-                            .Any(statement => IsRethrow(catchClause, statement) && model.AnalyzeControlFlow(statement).StartPointIsReachable);
+                            .Where(node => IsRethrow(catchClause, node))
+                            .Select(node => node.AncestorsAndSelf().OfType<StatementSyntax>().First())
+                            .Any(statement => model.AnalyzeControlFlow(statement).StartPointIsReachable);
 
-    private static bool IsRethrow(CatchClauseSyntax catchClause, ThrowStatementSyntax statement)
-        => statement.Expression is null ||
-           (statement.Expression is IdentifierNameSyntax Name &&
-            catchClause.Declaration is CatchDeclarationSyntax Declaration &&
-            Declaration.Identifier.ValueText.Length > 0 &&
-            Name.Identifier.ValueText == Declaration.Identifier.ValueText);
+    // A throw; statement rethrows the exception of the nearest clause, and an inner clause can throw the exception variable of an outer one.
+    private static bool IsRethrow(CatchClauseSyntax catchClause, SyntaxNode node) => node switch
+    {
+        ThrowStatementSyntax { Expression: null } => node.FirstAncestorOrSelf<CatchClauseSyntax>() == catchClause,
+        ThrowStatementSyntax { Expression: ExpressionSyntax Expression } => IsExceptionVariable(catchClause, Expression),
+        ThrowExpressionSyntax Throw => IsExceptionVariable(catchClause, Throw.Expression),
+        _ => false,
+    };
+
+    private static bool IsExceptionVariable(CatchClauseSyntax catchClause, ExpressionSyntax expression)
+        => SyntaxHelper.Unwrap(expression) is IdentifierNameSyntax Name &&
+           catchClause.Declaration is CatchDeclarationSyntax Declaration &&
+           Declaration.Identifier.ValueText.Length > 0 &&
+           Name.Identifier.ValueText == Declaration.Identifier.ValueText;
 }

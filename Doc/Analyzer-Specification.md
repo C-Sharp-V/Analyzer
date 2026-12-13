@@ -96,6 +96,15 @@ The `<invariant>` tag is not a contract tag: it applies to a type, and states a 
 
 The `<unverified>` tag is not a contract tag either: it excludes a type or a member from the verification, as described in [The `<unverified>` Tag](#the-unverified-tag) section.
 
+The documentation comment of a member is made of the documentation comments before it that only white space separates. Any other comment or a directive ends it: the pieces before the last one are ignored, as the compiler does (CS1587). In the example below, the `<exception>` tag is not part of the documentation of `Read`:
+
+```cs
+/// <exception cref="System.IO.IOException">The file cannot be read.</exception>
+// This comment separates the two documentation comments.
+/// <summary>Reads the content of a file.</summary>
+public static string Read(string path)
+```
+
 ### The `<precondition>` Tag
 
 This tag provides a way to document the preconditions a method, a constructor or an accessor requires.
@@ -347,7 +356,7 @@ The code of a constructor includes the code that runs as part of it:
 + The constructor initializer, `: base(…)` or `: this(…)`.
 + The initializers of the instance fields and properties of the type, if the constructor does not call `: this(…)`. They run in every instance constructor that doesn't chain to another one.
 
-Primary constructors are in scope. The code of a primary constructor is the call to the base type constructor in the base list, `: Base(…)`, and the initializers of the instance fields and properties of the type. Its documentation is the documentation comment of the type: the `<exception>` tags of the type document the primary constructor. A type without a primary constructor has no code that its `<exception>` tags could document, so [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) reports each of them.
+Primary constructors are in scope. The code of a primary constructor is the call to the base type constructor in the base list, `: Base(…)`, and the initializers of the instance fields and properties of the type. Its documentation is the documentation comment of the type: the `<exception>` tags of the type document the primary constructor. The documentation of a partial constructor is that of its definition or of its implementation, and its code, including the constructor initializer, is that of its implementation. A type without a primary constructor has no code that its `<exception>` tags could document, so [CSV1002](#csv1002-method-is-documenting-an-exception-it-cannot-throw) reports each of them.
 
 In the messages of the diagnostics of this section, the code is named after its kind and name: `Method 'Read'` for a method, `Constructor 'Reader'` for a constructor, including a primary constructor, and, for the `<exception>` tags of a type without a primary constructor, the kind of the type followed by its name, such as `Class 'Reader'`. An accessor is named after its kind and the property or the indexer: `Getter of property 'Count'`, `Setter of property 'Count'`, `Init accessor of property 'Name'`, or `Getter of indexer 'this[string]'`, where an indexer is named `this` followed by the types of its parameters. The same names are used in lowercase, such as `method 'Read'` or `getter of property 'Count'`, when they do not begin the message.
 
@@ -359,7 +368,7 @@ This diagnostic is reported for any `<exception>` tag of a member that supports 
 /// <exception cref="System.ArgumentNullException">x must not be null.</exception> // CSV1000: Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead
 ```
 
-A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute and its value are kept, and so are the `accessor` attribute, if any, and the description. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition.
+A code fix converts the `<exception>` tag to a `<precondition>` tag. The `cref` attribute and its value are kept, and so are the `accessor` attribute, if any, and the description. The condition cannot be deduced from the `<exception>` tag, so the `condition` attribute is left empty: [CSV2004](#csv2004-invalid-condition-in-precondition) then reports it until the user writes the condition. If the tag already has a `condition` attribute, it is kept, and no other one is added. The code fix is not offered if the tag has no end tag, since it then extends to the end of the comment.
 
 ```cs
 /// <precondition condition="" cref="System.ArgumentNullException">x must not be null.</precondition>
@@ -422,7 +431,7 @@ An exception of type `E` thrown at some point of a method can escape the method 
 + Only the `catch` clauses of a `try` statement whose `try` block contains the point are considered. An exception thrown in a `catch` or `finally` block is not handled by the clauses of the same `try` statement, only by those of enclosing `try` statements.
 + The clauses are examined in order, and the first one that catches `E` handles it. A clause catches `E` if it declares no type, or if it declares `E` or a base type of `E`, and if it has no `when` filter.
 + A clause with a `when` filter, or that declares a type derived from `E`, catches only some exceptions of type `E`. It is skipped, and the following clauses are examined, as if it did not catch `E`.
-+ If the clause that handles `E` contains a reachable `throw;` statement, or a reachable `throw` of its exception variable, `E` escapes from this clause. It is then examined in the same way against the enclosing `try` statements.
++ If the clause that handles `E` contains a reachable `throw;` statement, or a reachable `throw` statement or expression that throws its exception variable, even in parentheses, `E` escapes from this clause. A `throw;` statement in a `catch` clause nested in this one rethrows the exception of the nested clause, and doesn't count. It is then examined in the same way against the enclosing `try` statements.
 + A `throw` of a new exception in a `catch` clause is a separate `throw`, checked on its own.
 + If no clause of a `try` statement handles `E`, it is examined against the enclosing `try` statements. If there are none, `E` escapes the method.
 + A `finally` block never stops an exception.
@@ -545,7 +554,7 @@ The rule is:
 + The method is a method declaration with a block body. Constructors, accessors, operators, conversion operators, local functions, lambdas and methods without a block body are not checked.
 + The local variable is declared by a local declaration statement among the top-level statements of the body, including a declaration of several variables, a `using` declaration and a local constant. A variable called `result` introduced by something else holds the result of that construct and does not count: an `out` variable or a pattern variable, even in a top-level statement, the variable of a `catch`, `foreach`, `for`, `using` or `fixed` statement, a deconstruction, or a declaration in a nested block, a lambda or a local function. Names are compared by their value, so `@result` is also `result`.
 + Every `return` statement of the method with an expression is examined, at any depth, except those in a lambda or a local function, which return from that function. `return;` and `yield return` are not examined.
-+ The expression returns the local variable if, once parentheses and the null-forgiving operator `!` are removed, it is the simple name `result`. Otherwise, the diagnostic is reported on the `return` statement.
++ The expression returns the local variable if, once parentheses, the null-forgiving operator `!` and the `ref` of a `return ref` statement are removed, it is the simple name `result`. Otherwise, the diagnostic is reported on the `return` statement.
 
 The analysis is only syntactic. The warning is a convenience: a case where it is not reported loses nothing, so the rule stays simple.
 
@@ -651,7 +660,7 @@ This diagnostic is reported in any `<precondition>` tag for which the `cref` att
 /// <precondition condition="x is not null" cref="Exception">x must not be null.</precondition> // CSV2003: Precondition exception type 'Exception' does not derive from 'ArgumentException'
 ```
 
-It is also reported when the type is less accessible than the code member, taking the accessibility of containing types into account, since a client of the code member could not see or catch the exception. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer. When the tag applies to several accessors, it is checked against each of them, and reported once, naming the first accessor for which the check fails, the `get` accessor before the `set` or `init` accessor.
+It is also reported when the type is less accessible than the code member, taking the accessibility of containing types into account, since a client of the code member could not see or catch the exception. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer. An explicit interface implementation has the accessibility of the interface member it implements, restricted by the accessibility of the type that contains it. When the tag applies to several accessors, it is checked against each of them, and reported once, naming the first accessor for which the check fails, the `get` accessor before the `set` or `init` accessor.
 
 ```cs
 internal class InvalidCountException : ArgumentException { ... }
@@ -875,14 +884,22 @@ To find the symbols that `expr` references, the analyzer binds `expr` as if it w
 
 The condition is valid if all of the following rules hold:
 1. `expr` parses as a single expression. It is parsed by the compiler that runs the analyzer, so C#V extensions such as `implies` and `old` are accepted only with the C#V compiler. A postcondition is parsed as the C#V compiler parses the condition of a postcondition, where `result` and `old` are keywords. A precondition is parsed as regular code.
-2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration, auto-implemented accessor, or primary constructor), it is bound as if `M` had an empty body. The body of a constructor follows its constructor initializer, if any.
-3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer.
+2. `expr` binds without error at the beginning of the body of `M`. If `M` has no body (abstract, interface, `extern` or partial declaration, auto-implemented accessor, or primary constructor), it is bound as if `M` had an empty body. The body of a constructor follows its constructor initializer, if any. In a postcondition, the `out` parameters of `M` and, if `M` is a constructor of a structure, the created structure are assigned.
+3. Every member and every type that `expr` references is at least as accessible as `M`, taking the accessibility of containing types into account. The accessibility of an accessor is that of its own modifier, as in `private set`, or else that of its property or indexer. In addition:
+   + A property or an indexer is referenced through the accessor that `expr` uses: `Count > 0` is not valid in a `public` method if `Count` is declared with `private get`.
+   + The methods that a query expression calls, such as `Where`, are referenced members.
+   + The value of an event, as in `Changed is not null`, has the accessibility of a `private` member of the type that declares the event, since C# lets only that type read it.
+   + A type with the `file` modifier is accessible only in its file: `expr` can use it only if `M` is in a type that has the same modifier, or is accessible only in a type declared in a single file.
+   + A parameter of the primary constructor of `C`, used in the condition of another member, has the accessibility of a `private` member of `C`.
+   + An explicit interface implementation has the accessibility of the interface member it implements, restricted by the accessibility of `C`. A client that holds the interface must cast it to `C` to read the members of `C` that `expr` uses.
 4. In a precondition, `expr` does not reference an `out` parameter of `M`, since it is not assigned when `M` is called.
 5. `expr` does not use `base`, since a client cannot make a non-virtual call to a member of a base type.
 6. `expr` accesses an instance member that is `protected`, `protected internal` or `private protected` only through `this`, explicitly or implicitly. A client of such a member is a derived type, which can access it only through an instance of its own type: replacing `this` with that instance is valid, but an access through any other expression, such as a parameter of type `C`, is not.
-7. In a precondition of a constructor, `expr` does not use `this`, explicitly or implicitly, as in `Count` for `this.Count`, since the object does not exist when the client checks the precondition. Parameters, static members, such as `File.Exists(path)`, and the members of other instances, such as `other.Count` for a parameter `other` of type `C`, are allowed. A postcondition of a constructor can use `this` and the instance members of `C`, which describe the created object.
+7. In a precondition of a constructor, `expr` does not use `this`, explicitly or implicitly, as in `Count` for `this.Count`, since the object does not exist when the client checks the precondition. Parameters, static members, such as `File.Exists(path)`, and the members of other instances, such as `other.Count` for a parameter `other` of type `C`, are allowed. A postcondition of a constructor can use `this` and the instance members of `C`, which describe the created object. The argument of the `nameof` operator does not use `this`: `nameof(Count)` is a constant, and the client can write it as `nameof(C.Count)`.
 8. The type of `expr` is implicitly convertible to `bool`.
-9. `expr` has no side effects in its syntax: it contains no assignment or compound assignment, no `++` or `--`, no `await`, no `out` or `ref` argument, no `throw` expression and no `stackalloc`. Calls to methods and properties are allowed, but whether they have side effects is not checked.
+9. `expr` has no side effects in its syntax: it contains no assignment or compound assignment, no `++` or `--`, no `await`, no `out` or `ref` argument, no `throw` expression and no `stackalloc`. Calls to methods and properties are allowed, but whether they have side effects is not checked. The member initializers of an object initializer or a `with` expression, as in `new Size { Width = w }` or `p with { X = x }`, are not assignments, since they set the members of a new object. A nested initializer without `new`, as in `new Page { Lines = { item } }`, is an assignment, since it changes an object that the member already has.
+
+As in any C# code, a lambda or a query in `expr` cannot use an instance member of a struct through `this`, nor a `ref`, `out` or `in` parameter. The value can be copied first with a pattern, as in `Min is int min && items.All(i => i > min)`.
 
 When binding, names are resolved as they would be in the body of `M`:
 + Parameters of `M` take precedence over members of `C` with the same name.
@@ -890,7 +907,7 @@ When binding, names are resolved as they would be in the body of `M`:
 + Type parameters of `M` and `C`, types of the namespace of `C` and its containing namespaces, and types imported by the `using` directives visible to `M` are available.
 + If `M` is static, instance members of `C` and `this` are not available.
 
-Only errors make a condition invalid. Warnings, such as nullable warnings, are ignored.
+Only errors make a condition invalid. Warnings, such as nullable warnings, are ignored, even if the project reports them as errors.
 
 In a postcondition, `result` is a contextual keyword that represents the return value of `M`. Its type is the return type of `M` or, if that return type is `Task<T>` or `ValueTask<T>`, the type `T`. The return type of a `get` accessor is the type of its property or indexer. A constructor, and a `set` or `init` accessor, have no return value, as a method that returns `void`:
 + The keyword takes precedence over a parameter of `M` or a member of `C` called `result`, and over a variable called `result` declared in `expr`. To reference one of them, `expr` escapes the name as `@result`, which is an identifier bound with the rules above. This is how C# treats the `field` keyword in a property accessor.
@@ -937,10 +954,11 @@ Implementation note (informative): with Roslyn, `expr` is parsed with `SyntaxFac
 + When `M` returns `void`, `Task` or `ValueTask`, or has no return value, the declaration of `ret` is left out, but the keyword is still replaced: the compiler then reports `ret` as an undeclared name, an error of rule 2.
 + Diagnostics show the text of `expr` as written in the `condition` attribute, not `expr'`.
 + A method without a body is given one, and its `abstract` or `extern` modifier is removed. The body of a constructor is replaced in the same way, and its constructor initializer is kept.
-+ The conditions of a primary constructor, and those of an accessor, are bound in a synthetic method added to `C`, whose body is made of the blocks above, since their code member cannot be given a body without changing `C`: an explicit constructor must chain to the primary constructor (CS8862), and an auto-implemented accessor with a body changes the property. The synthetic method has a name that does not collide with any name visible to `M`, and is static if the property or the indexer is static. Its parameters are those of the primary constructor or of the accessor, including `value`, with the type of the property, for a `set` or `init` accessor. Its return type is the type of the property for a `get` accessor, and `void` otherwise. Its parameters hide the parameters of the primary constructor, as the parameters of `M` would. The rules are checked against `M`, not against the synthetic method.
-+ The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 8. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition.
++ The conditions of a primary constructor, and those of an accessor, are bound in a synthetic method added to `C`, whose body is made of the blocks above, since their code member cannot be given a body without changing `C`: an explicit constructor must chain to the primary constructor (CS8862), and an auto-implemented accessor with a body changes the property. The synthetic method has a name that does not collide with any name visible to `M`, and is static if the property or the indexer is static. It has the attributes of the property or the indexer, and its `unsafe` modifier if any, since they can change how `expr` binds. Its parameters are those of the primary constructor or of the accessor, including `value`, with the type of the property, for a `set` or `init` accessor. Its return type is the type of the property for a `get` accessor, and `void` otherwise. Its parameters hide the parameters of the primary constructor, as the parameters of `M` would. The rules are checked against `M`, not against the synthetic method.
++ The copy replaces the original tree in a new compilation, and is bound with its own semantic model. The errors reported in the declaration of `temp` are those of rules 2 and 8. Since the condition is at the beginning of the body, the compiler also reports a reference to an `out` parameter as unassigned (CS0269): this error is expected for rule 4 in a precondition, and ignored in a postcondition. The errors reported for a field of an `out` parameter (CS0170) and, before C# 11, for the structure that a constructor creates (CS0188), its auto-implemented properties (CS9014) and its fields (CS9015) are ignored in a postcondition too.
++ A warning that the options of the project promote to an error is recognized by the default severity of its descriptor. Promoting it doesn't make the condition invalid.
 + The C#V compiler binds `old e` as `e`, and exposes it as an `IUnaryOperation` of kind `UnaryOperatorKind.Old`, whose numeric value is `0x100`. It reports an operand without a natural type with CS8310, or with CS9176 for a collection expression, an error of rule 2.
-+ Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax. The rules of `old` that need symbols are checked on the bound expression: an `out` parameter used in the operand, and a local, a parameter or a range variable used in the operand whose declaration is in `expr` but outside the operand. CS0269 cannot be used for an `out` parameter in the operand: the compiler reports an unassigned variable only where it is first used, which can be outside the operand, as in `count == old count`. The compiler reports `nameof(old e)` with CS8081, an error of rule 2.
++ Rules 3 to 7 are then checked on the symbols and operations of the bound expression, and rule 9 on its syntax. The symbols of the copy are never equal to those of the original compilation, so types are compared by their documentation comment ID. The rules of `old` that need symbols are checked on the bound expression: an `out` parameter used in the operand, and a local, a parameter or a range variable used in the operand whose declaration is in `expr` but outside the operand. CS0269 cannot be used for an `out` parameter in the operand: the compiler reports an unassigned variable only where it is first used, which can be outside the operand, as in `count == old count`. The compiler reports `nameof(old e)` with CS8081, an error of rule 2.
 + [CSV2016](#csv2016-old-value-is-the-same-as-the-current-value) is checked on the operations of the bound expression of a valid condition: the operand of each `IUnaryOperation` of kind `Old`, with its parentheses removed, has a constant value, is an `IParameterReferenceOperation` of a parameter passed by value of `M`, or of the synthetic method that stands for `M`, or is an `IInstanceReferenceOperation` of a class type. Whether `M` is an iterator is read from its symbol, or from the symbol of its implementation part for a partial definition.
 
 The copy is built once per syntax tree, and only with the C#V compiler when the tree has well-formed conditions to check.
@@ -953,9 +971,19 @@ To find the symbols that `expr` references, the analyzer binds `expr` as if it w
 
 The condition reads only state that doesn't change after the construction of the instance if every member that `expr` uses through `this`, explicitly or implicitly, including the members of the base types of `C`, is one of the following:
 + A `const` field, or a `readonly` field. The instance fields of a `readonly` structure are `readonly`.
-+ A property that has no `set` accessor, and whose `get` accessor has no body: a get-only auto-property, or an auto-property with an `init` accessor, with or without a body. The properties generated for the positional parameters of a record are such properties.
++ A property that has no `set` accessor, and whose `get` accessor has no body: a get-only auto-property, or an auto-property with an `init` accessor, with or without a body. The properties generated for the positional parameters of a record are such properties. The `get` accessor of a partial property is that of its implementation.
+
+  The property cannot be overridden: it is not `abstract`, and if it is `virtual` or `override`, it is `sealed` or `C` is `sealed`. A property of an interface is never in this case.
 
 and if every static member of `C` or of another type that `expr` uses is a `const` field, a `readonly` field, or a property of the same kind, or a member that is not a field or a property, such as a method. Otherwise [CSV2015](#csv2015-invariant-reads-mutable-state) is reported. In particular, an instance method of `C`, a property whose `get` accessor has a body, an indexer, an event, and a parameter of a primary constructor that is not a record parameter, used through `this`, are reported, since C# allows a primary constructor parameter to be assigned.
+
+A member is used through `this` even if `expr` doesn't name it on `this`:
++ An instance method converted to a delegate, as in `Items.All(IsValid)`, is used as if it were called.
++ A member in a property pattern matched with `this`, as in `this is { Count: > 0 }` or `this switch { { Count: > 0 } => true, _ => false }`.
++ A positional pattern matched with `this` uses the `Deconstruct` method of `C`. The one that the compiler generates for a record is accepted if the properties it reads are.
++ A list pattern matched with `this`, and an index or a range applied to `this`, use an indexer.
+
+The argument of the `nameof` operator is not examined, since it is a constant.
 
 The members of other values, such as `IsDefault` in `Namespaces.IsDefault`, or `Count` in `Items.Count`, are not examined by the analyzer: whether they read state that can change depends on their type. The translation to Dafny checks them, and doesn't support an invariant that reads mutable state through them.
 
@@ -1009,7 +1037,7 @@ The order of the groups is read from the `csharpv_contract_tag_order` option of 
 csharpv_contract_tag_order = precondition, exception, postcondition
 ```
 
-The tags of the three groups are examined in source order, and other tags are ignored. The diagnostic is reported on the first tag whose group comes before the group of a tag that precedes it, on the name of the tag in its start tag. It is reported at most once per documentation comment. Its message names this tag and the first tag that precedes it with a group that comes later.
+The tags of the three groups are examined in source order, and other tags are ignored. The diagnostic is reported on the first tag whose group comes before the group of a tag that precedes it, on the name of the tag in its start tag. It is reported at most once per documentation comment, as defined in the [New Tags](#new-tags) section: if the comment is made of several pieces, their tags are ordered together. Its message names this tag and the first tag that precedes it with a group that comes later.
 
 ```cs
 /// <summary>Reads records.</summary>
@@ -1020,7 +1048,7 @@ public static int ReadRecords(int count)
 
 The diagnostic applies to the documentation comment of any member or type, including those where a tag is not supported, such as a `<precondition>` tag on a constructor, which is reported by [CSV2000](#csv2000-contract-tag-not-supported-on-this-member). Malformed tags are ordered like the other tags of their group.
 
-A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text, including the delimiters of a `/** */` comment, or has no end tag, since it then extends to the end of the comment.
+A code fix reorders the tags of the three groups in the documentation comment. The places that these tags occupy in the comment stay the same, and are filled with the same tags sorted by group, in the configured order. Within a group, the tags keep their relative order. Other tags, such as `<summary>`, `<param>` or `<returns>`, do not move. A tag moves with the lines it occupies, including the `///` prefixes. The code fix is not offered if one of these tags shares a line with another tag or with text, including the delimiters of a `/** */` comment, or has no end tag, since it then extends to the end of the comment. It is not offered either if the tags are in several pieces of the documentation comment.
 
 ## Features That Will Be Added In The Future
 

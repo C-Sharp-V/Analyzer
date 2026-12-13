@@ -117,4 +117,24 @@ internal sealed class ResultLocalNotReturnedTests
             }
         }
         """;
+
+    [TestCase("return ref result;")]
+    [TestCase("return ref (result);")]
+    public async Task TestIgnoresReferenceToResultLocal(string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Items
+            {
+                public static ref int GetFirst(int[] items)
+                {
+                    ref int result = ref items[0];
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ResultLocalAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
 }

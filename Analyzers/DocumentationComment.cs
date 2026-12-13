@@ -1,8 +1,8 @@
 namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
@@ -23,10 +23,20 @@ internal static class DocumentationComment
     }
 
     /// <summary>
-    /// Gets the documentation comments of a member.
+    /// Gets the documentation comments of a member: those before it that only white space separates, as the compiler does.
     /// </summary>
     /// <param name="member">The member.</param>
     /// <returns>The documentation comments, in source order.</returns>
     public static IEnumerable<DocumentationCommentTriviaSyntax> GetComments(SyntaxNode member)
-        => member.GetLeadingTrivia().Select(trivia => trivia.GetStructure()).OfType<DocumentationCommentTriviaSyntax>();
+    {
+        Stack<DocumentationCommentTriviaSyntax> CommentStack = new();
+
+        foreach (SyntaxTrivia Trivia in member.GetLeadingTrivia().Reverse())
+            if (Trivia.GetStructure() is DocumentationCommentTriviaSyntax Comment)
+                CommentStack.Push(Comment);
+            else if (CommentStack.Count > 0 && !Trivia.IsKind(SyntaxKind.WhitespaceTrivia) && !Trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+                break;
+
+        return CommentStack;
+    }
 }

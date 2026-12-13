@@ -36,13 +36,12 @@ public sealed class ContractTagOrderAnalyzer : DiagnosticAnalyzer
         SyntaxNode Root = context.Tree.GetRoot(context.CancellationToken);
 
         foreach (MemberDeclarationSyntax Member in DocumentationComment.GetDocumentableMembers(Root))
-            foreach (DocumentationCommentTriviaSyntax Comment in DocumentationComment.GetComments(Member))
-                AnalyzeComment(context, Order, Comment);
+            AnalyzeMember(context, Order, Member);
     }
 
-    private static void AnalyzeComment(SyntaxTreeAnalysisContext context, ContractTagOrder order, DocumentationCommentTriviaSyntax comment)
+    private static void AnalyzeMember(SyntaxTreeAnalysisContext context, ContractTagOrder order, MemberDeclarationSyntax member)
     {
-        List<DocumentationTag> TagList = ContractTagOrder.GetOrderedTags(comment);
+        List<DocumentationTag> TagList = ContractTagOrder.GetOrderedTags(member);
 
         for (int i = 1; i < TagList.Count; i++)
         {

@@ -1563,4 +1563,22 @@ internal sealed class UnthrownExceptionTests
             }
             """);
     }
+
+    // A constant of type char is compared with zero as a number.
+    [TestCase("value / 'a'")]
+    [TestCase("value % 'a'")]
+    public async Task TestIgnoresDynamicDivisionByCharacter(string expression)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Division
+            {
+                /// <exception cref="System.NotSupportedException">The type is not supported.</exception>
+                public static object Divide(dynamic value) => {{expression}};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
 }

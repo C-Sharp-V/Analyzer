@@ -101,14 +101,16 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
             return null;
         }
 
-        List<SyntaxNode> RootList = [constructor];
+        // The documentation of a partial constructor is on its definition, and the code, with the constructor initializer, in its implementation.
+        ConstructorDeclarationSyntax CodeDeclaration = Symbol.PartialImplementationPart?.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) as ConstructorDeclarationSyntax ?? constructor;
+        List<SyntaxNode> RootList = [CodeDeclaration];
         IMethodSymbol? ImplicitBaseConstructor = null;
 
         // Field initializers run in every constructor that doesn't chain to another one of the same type.
-        if (constructor.Initializer is null || constructor.Initializer.IsKind(SyntaxKind.BaseConstructorInitializer))
+        if (CodeDeclaration.Initializer is null || CodeDeclaration.Initializer.IsKind(SyntaxKind.BaseConstructorInitializer))
             RootList.AddRange(GetInstanceInitializers(Symbol.ContainingType, cancellationToken));
 
-        if (constructor.Initializer is null)
+        if (CodeDeclaration.Initializer is null)
             ImplicitBaseConstructor = GetImplicitBaseConstructor(Symbol.ContainingType);
 
         return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);

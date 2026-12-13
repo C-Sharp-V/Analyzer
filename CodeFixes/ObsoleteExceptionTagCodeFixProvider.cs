@@ -2,6 +2,7 @@ namespace CSharpV.CodeFixes;
 
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CSharpV.Analyzers;
@@ -38,43 +39,47 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
             if (Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true) is not XmlCrefAttributeSyntax Attribute)
                 continue;
 
+            TextChange[] ChangeList = GetChanges(Attribute);
+
+            if (ChangeList.Length == 0)
+                continue;
+
             CodeAction Action = CodeAction.Create(
                 Resources.ObsoleteExceptionTagTitle,
-                cancellationToken => ConvertToPreconditionAsync(Document, Attribute, cancellationToken),
+                cancellationToken => ConvertToPreconditionAsync(Document, ChangeList, cancellationToken),
                 equivalenceKey: nameof(ObsoleteExceptionTagCodeFixProvider));
 
             context.RegisterCodeFix(Action, Diagnostic);
         }
     }
 
-    private static async Task<Document> ConvertToPreconditionAsync(Document document, XmlCrefAttributeSyntax attribute, CancellationToken cancellationToken)
+    private static async Task<Document> ConvertToPreconditionAsync(Document document, TextChange[] changeList, CancellationToken cancellationToken)
     {
         SourceText Text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        TextChange[] ChangeList = GetChanges(attribute);
 
-        return ChangeList.Length > 0 ? document.WithText(Text.WithChanges(ChangeList)) : document;
+        return document.WithText(Text.WithChanges(changeList));
     }
 
-    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute)
+    // An element without its end tag extends to the end of the comment, so it cannot be converted.
+    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute) => attribute.Parent switch
     {
-        // The condition cannot be deduced from the exception tag, so it is left empty for the developer to write.
-        string NewAttributes = $"{ContractTag.ConditionAttributeName}=\"\" {ContractTag.CrefAttributeName}=\"{attribute.Cref}\"";
-        TextChange AttributeChange = new(attribute.Span, NewAttributes);
+        XmlElementStartTagSyntax { Parent: XmlElementSyntax { EndTag.IsMissing: false } Element } =>
+        [
+            new TextChange(Element.StartTag.Name.Span, ContractTag.PreconditionName),
+            .. GetConditionChanges(attribute, Element.StartTag.Attributes),
+            new TextChange(Element.EndTag.Name.Span, ContractTag.PreconditionName),
+        ],
+        XmlEmptyElementSyntax EmptyElement =>
+        [
+            new TextChange(EmptyElement.Name.Span, ContractTag.PreconditionName),
+            .. GetConditionChanges(attribute, EmptyElement.Attributes),
+        ],
+        _ => [],
+    };
 
-        return attribute.Parent switch
-        {
-            XmlElementStartTagSyntax { Parent: XmlElementSyntax Element } =>
-            [
-                new TextChange(Element.StartTag.Name.Span, ContractTag.PreconditionName),
-                AttributeChange,
-                new TextChange(Element.EndTag.Name.Span, ContractTag.PreconditionName),
-            ],
-            XmlEmptyElementSyntax EmptyElement =>
-            [
-                new TextChange(EmptyElement.Name.Span, ContractTag.PreconditionName),
-                AttributeChange,
-            ],
-            _ => [],
-        };
-    }
+    // The condition cannot be deduced from the exception tag, so it is left empty for the developer to write, unless the tag already has one.
+    private static TextChange[] GetConditionChanges(XmlCrefAttributeSyntax attribute, SyntaxList<XmlAttributeSyntax> attributeList)
+        => attributeList.Any(item => item.Name.Prefix is null && item.Name.LocalName.ValueText == ContractTag.ConditionAttributeName)
+            ? []
+            : [new TextChange(new TextSpan(attribute.SpanStart, 0), $"{ContractTag.ConditionAttributeName}=\"\" ")];
 }
