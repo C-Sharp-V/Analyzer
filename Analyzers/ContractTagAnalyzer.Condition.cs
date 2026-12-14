@@ -38,8 +38,10 @@ public sealed partial class ContractTagAnalyzer
         ParseOptions Options = IsPostcondition ? GetPostconditionOptions(Attribute.SyntaxTree.Options) : Attribute.SyntaxTree.Options;
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Options, consumeFullText: true);
 
-        if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) ||
-            (IsPostcondition && (DeclaresKeywordVariable(Expression) || HasInvalidOldOperand(Expression))))
+        if (UsesUnknownOperator(Expression, IsPostcondition))
+            return;
+
+        if (HasSyntaxError(Expression) || (IsPostcondition && (DeclaresKeywordVariable(Expression) || HasInvalidOldOperand(Expression))))
         {
             ReportInvalidCondition(context, Attribute, Text, IsPostcondition);
             return;
@@ -49,6 +51,9 @@ public sealed partial class ContractTagAnalyzer
         foreach (CodeMember Member in coveredList)
             conditionList.Add(new ContractCondition(Member, Attribute, Text, Expression, IsPostcondition));
     }
+
+    private static bool HasSyntaxError(ExpressionSyntax expression)
+        => expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
     private static void ReportInvalidCondition(SemanticModelAnalysisContext context, XmlTextAttributeSyntax attribute, string text, bool isPostcondition)
     {
@@ -176,10 +181,11 @@ public sealed partial class ContractTagAnalyzer
     private static bool DeclaresKeywordVariable(ExpressionSyntax expression)
         => expression.DescendantNodesAndSelf().Any(node => GetDeclaredIdentifier(node).Text is ResultKeyword or OldKeyword);
 
+    // Roslyn parses x is T ? old y : z as the declaration of a variable called old of type T?. A pattern cannot have a nullable type, so this is never a declaration.
     private static SyntaxToken GetDeclaredIdentifier(SyntaxNode node) => node switch
     {
         ParameterSyntax Parameter => Parameter.Identifier,
-        SingleVariableDesignationSyntax Designation => Designation.Identifier,
+        SingleVariableDesignationSyntax { Parent: not DeclarationPatternSyntax { Type: NullableTypeSyntax } } Designation => Designation.Identifier,
         FromClauseSyntax From => From.Identifier,
         LetClauseSyntax Let => Let.Identifier,
         JoinClauseSyntax Join => Join.Identifier,

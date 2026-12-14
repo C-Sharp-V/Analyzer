@@ -65,7 +65,10 @@ public sealed partial class ContractTagAnalyzer
         string Text = ContractTag.GetValue(Attribute);
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Attribute.SyntaxTree.Options, consumeFullText: true);
 
-        if (Expression.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        if (UsesUnknownOperator(Expression, isPostcondition: false))
+            return;
+
+        if (HasSyntaxError(Expression))
         {
             ReportInvalidInvariant(context, Attribute, Text);
             return;
