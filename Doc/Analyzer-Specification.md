@@ -464,7 +464,7 @@ To fix the diagnostic, name the accessor that can throw the exception, with `acc
 
 In this rule, a *call* is any code that runs a member, explicitly or implicitly:
 + Method invocations, including extension methods, local functions and lambdas.
-+ Object creation (constructors), and constructor initializers, `: base(…)` or `: this(…)`, including the call to the base type constructor of a primary constructor.
++ Object creation (constructors), and constructor initializers, `: base(…)` or `: this(…)`, including the implicit call to the base type constructor of a constructor that has no initializer, and the call to the base type constructor of a primary constructor. The constructor of `object` does nothing, so calling it, explicitly or implicitly, is not a call.
 + Property and indexer accesses, including with an implicit index or range such as `list[^1]`. An access calls the accessors it uses:
   * The `set` or `init` accessor when it is assigned: the left side of a simple assignment `=`, including in an object initializer or a `with` expression, or an element of the left side of a deconstruction.
   * Both accessors with a compound assignment, such as `+=` or `??=`, and with the increment and decrement operators.
