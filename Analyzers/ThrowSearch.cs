@@ -79,6 +79,10 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
 
     private bool CanOtherMemberThrow(IMethodSymbol method)
     {
+        // The constructor of object does nothing. The catalog does not describe it, and a constructor of a class that derives directly from object calls it implicitly.
+        if (IsObjectConstructor(method))
+            return false;
+
         // A member that the catalog does not fully describe could throw the exception.
         if (!ContractLookup.TryGetExceptions(models.Compilation, method, out ImmutableArray<FullTypeName> ExceptionList))
             return true;
@@ -95,6 +99,9 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
 
         return false;
     }
+
+    private static bool IsObjectConstructor(IMethodSymbol method)
+        => method.MethodKind == MethodKind.Constructor && method.ContainingType.SpecialType == SpecialType.System_Object;
 
     private bool CanPrivateMemberThrow(IMethodSymbol method, int depth)
     {

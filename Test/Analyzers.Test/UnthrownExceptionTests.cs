@@ -497,7 +497,7 @@ internal sealed class UnthrownExceptionTests
     [TestCase("System.Collections.Generic.List<int> items", "items[0] = 1;")]
     [TestCase("System.Action action", "action.Invoke();")]
     [TestCase("dynamic value", "value.Run();")]
-    [TestCase("int value", "_ = new object();")]
+    [TestCase("int value", "_ = new System.Text.StringBuilder();")]
     [TestCase("System.AppDomain domain", "domain.ProcessExit += (sender, args) => { };")]
     [TestCase("System.Numerics.BigInteger value", "_ = value + value;")]
     [TestCase("System.Numerics.BigInteger value", "value++;")]
@@ -682,6 +682,30 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The constructor of a class calls the constructor of object, which does nothing.
+    [TestCase("public Reader() { }")]
+    [TestCase("public Reader() : base() { }")]
+    [TestCase("public Reader() : this(1) { } private Reader(int count) { }")]
+    [TestCase("public Reader() => _ = new object();")]
+    public async Task TestReportsClassConstructorThatCannotThrow(string constructors)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <summary>Initializes a new instance of the <see cref="Reader"/> class.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                {{constructors}}
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
     [Test]
