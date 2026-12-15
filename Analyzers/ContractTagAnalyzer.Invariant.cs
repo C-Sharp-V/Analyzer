@@ -40,8 +40,17 @@ public sealed partial class ContractTagAnalyzer
 
     // An invariant states a property of the instances of a class that is not static, or of a structure, records included.
     private static bool IsInvariantSupported(SemanticModel model, TypeDeclarationSyntax type, CancellationToken cancellationToken)
-        => type is ClassDeclarationSyntax or StructDeclarationSyntax or RecordDeclarationSyntax &&
-           model.GetDeclaredSymbol(type, cancellationToken) is INamedTypeSymbol { IsStatic: false };
+    {
+        if (type is ClassDeclarationSyntax or StructDeclarationSyntax or RecordDeclarationSyntax)
+        {
+            // ! When this method is reached, type always has a declared symbol.
+            INamedTypeSymbol Symbol = model.GetDeclaredSymbol(type, cancellationToken)!;
+            if (!Symbol.IsStatic)
+                return true;
+        }
+
+        return false;
+    }
 
     private static void ReportInvariantNotSupported(SemanticModelAnalysisContext context, MemberDeclarationSyntax member, ContractTag tag)
     {
@@ -58,9 +67,8 @@ public sealed partial class ContractTagAnalyzer
 
     private static void AddInvariant(SemanticModelAnalysisContext context, TypeDeclarationSyntax type, ContractTag tag, List<InvariantCondition> invariantList)
     {
-        // A well-formed tag has a condition attribute, which the compiler parses as a text attribute, since its name is neither cref nor name.
-        if (tag.FindAttribute(ContractTag.ConditionAttributeName) is not XmlTextAttributeSyntax Attribute)
-            return;
+        // ! A well-formed tag has a condition attribute, which the compiler parses as a text attribute, since its name is neither cref nor name.
+        XmlTextAttributeSyntax Attribute = (XmlTextAttributeSyntax)tag.FindAttribute(ContractTag.ConditionAttributeName)!;
 
         string Text = ContractTag.GetValue(Attribute);
         ExpressionSyntax Expression = SyntaxFactory.ParseExpression(Text, options: Attribute.SyntaxTree.Options, consumeFullText: true);
@@ -98,9 +106,11 @@ public sealed partial class ContractTagAnalyzer
         }
 
         IOperation Operation = GetConditionOperation(boundModel, expression, context.CancellationToken);
-        bool IsSealed = context.SemanticModel.GetDeclaredSymbol(invariant.Type, context.CancellationToken) is INamedTypeSymbol { IsSealed: true };
 
-        if (TryFindMutableMember(Operation, IsSealed, context.CancellationToken, out LocalizableString Kind, out string Name))
+        // ! When this step is reached, invariant.Type always has a declared symbol.
+        INamedTypeSymbol Symbol = context.SemanticModel.GetDeclaredSymbol(invariant.Type, context.CancellationToken)!;
+
+        if (TryFindMutableMember(Operation, Symbol.IsSealed, context.CancellationToken, out LocalizableString Kind, out string Name))
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvariantReadsMutableState, invariant.Attribute.GetLocation(), invariant.Text, Kind, Name));
     }
 
@@ -143,8 +153,8 @@ public sealed partial class ContractTagAnalyzer
                 return true;
 
             // The synthetic method where the condition is bound has no parameter: a parameter of a method is that of a primary constructor, which C# allows to be assigned, unless it is the parameter of a lambda.
-            case IParameterReferenceOperation { Parameter: IParameterSymbol Parameter } when Parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor }:
-                (kind, name) = (MemberKind(nameof(Resources.MemberKindParameter)), Parameter.Name);
+            case IParameterReferenceOperation Reference when Reference.Parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor }:
+                (kind, name) = (MemberKind(nameof(Resources.MemberKindParameter)), Reference.Parameter.Name);
                 return true;
 
             default:
@@ -187,11 +197,12 @@ public sealed partial class ContractTagAnalyzer
         => property.ContainingType.TypeKind == TypeKind.Interface ||
            ((property.IsAbstract || property.IsVirtual || property.IsOverride) && !property.IsSealed && !isSealed);
 
+    // ! The parser gives an accessor list to every property declaration without an expression body.
     private static bool HasGetAccessorWithoutBody(SyntaxNode declaration) => declaration switch
     {
         ParameterSyntax => true,
-        PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: AccessorListSyntax AccessorList } =>
-            AccessorList.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && accessor.Body is null && accessor.ExpressionBody is null),
+        PropertyDeclarationSyntax { ExpressionBody: null } Property =>
+            Property.AccessorList!.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && accessor.Body is null && accessor.ExpressionBody is null),
         _ => false,
     };
 }

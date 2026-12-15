@@ -37,6 +37,8 @@ internal sealed class InvariantReadTests
     [TestCase("nameof(Count).Length > 0")]
     [TestCase("nameof(IsValid).Length > 0")]
     [TestCase("Items.All(IsPositive)")]
+    [TestCase("Items.All(Other.IsValid)")]
+    [TestCase("Other.Changed is null")]
     [TestCase("Fixed > 0")]
     public async Task TestIgnoresImmutableState(string condition)
         => await VerifyTableAsync(condition, string.Empty, isReported: false).ConfigureAwait(false);
@@ -135,6 +137,8 @@ internal sealed class InvariantReadTests
                 public partial int Total => Count;
 
                 public static int Fixed { get; }
+
+                public event System.Action? Changed;
 
                 public int this[int index] => index;
 

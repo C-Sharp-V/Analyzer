@@ -4,6 +4,7 @@ namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using ContractTagAnalyzer = Analyzers::CSharpV.Analyzers.ContractTagAnalyzer;
 
@@ -426,6 +427,61 @@ internal sealed class ConditionAccessibilityTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, LanguageVersion.Preview, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // A protected type outside a type is invalid (CS1527), and Roslyn keeps its accessibility with no containing type, so its members have no access to the protected members of its base type.
+    [Test]
+    public async Task TestReportsProtectedMemberInProtectedTypeOutsideType()
+    {
+        const string Condition = "Root.Count > 0";
+        const string Source = $$"""
+            namespace Sample;
+
+            public class Root
+            {
+                protected static int Count => 1;
+            }
+
+            protected class {|#1:Derived|} : Root
+            {
+                /// <precondition {|#0:condition="{{Condition}}"|} cref="System.ArgumentException">The count is positive.</precondition>
+                public static void Use()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(PreconditionId, 0, $"Precondition '{Condition}' is not a valid condition"),
+            DiagnosticResult.CompilerError("CS1527").WithLocation(1)).ConfigureAwait(false);
+    }
+
+    // A protected type outside a type is invalid (CS1527), and Roslyn keeps its accessibility with no containing type. No type derives from it, so a condition that uses one of its members is reported, even in one of its own protected methods.
+    [Test]
+    public async Task TestReportsMemberOfProtectedTypeOutsideType()
+    {
+        const string Condition = "Count > 0";
+        const string Source = $$"""
+            namespace Sample;
+
+            protected class {|#1:Hidden|}
+            {
+                public static int Count => 1;
+
+                /// <precondition {|#0:condition="{{Condition}}"|} cref="System.ArgumentException">The count is positive.</precondition>
+                protected void Read()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(PreconditionId, 0, $"Precondition '{Condition}' is not a valid condition"),
+            DiagnosticResult.CompilerError("CS1527").WithLocation(1)).ConfigureAwait(false);
     }
 
     private static async Task VerifyMemberAsync(string member, string condition, string accessibility, bool isReported)

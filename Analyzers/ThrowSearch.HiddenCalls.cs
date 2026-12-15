@@ -68,8 +68,9 @@ internal sealed partial class ThrowSearch
 
     // The members of these types that the compiler calls implicitly, to compare or to format a value, throw nothing.
     private static bool IsSimpleType(ITypeSymbol? type)
-        => type?.TypeKind == TypeKind.Enum ||
-           IsIntegral(type) ||
-           IsDecimal(type) ||
-           type?.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_String;
+        => type is not null &&
+            (type.TypeKind == TypeKind.Enum ||
+             IsIntegral(type) ||
+             IsDecimal(type) ||
+             type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_String);
 }

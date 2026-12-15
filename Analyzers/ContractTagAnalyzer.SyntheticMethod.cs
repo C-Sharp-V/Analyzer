@@ -92,8 +92,13 @@ public sealed partial class ContractTagAnalyzer
 
     // The parameters of the synthetic method hide the parameters of the primary constructor, as the parameters of the constructor would.
     private static ParameterListSyntax GetPrimaryConstructorParameters(CodeMember member, CancellationToken cancellationToken)
-        => member.Symbol.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
-                                                  .OfType<TypeDeclarationSyntax>()
-                                                  .Select(declaration => declaration.ParameterList)
-                                                  .FirstOrDefault(parameterList => parameterList is not null)?.WithoutTrivia() ?? SyntaxFactory.ParameterList();
+    {
+        ParameterListSyntax? FirstParameterList = member.Symbol.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
+                                                                                         .OfType<TypeDeclarationSyntax>()
+                                                                                         .Select(declaration => declaration.ParameterList)
+                                                                                         .FirstOrDefault(parameterList => parameterList is not null);
+
+        // ! The member is a primary constructor, which is declared by the type declaration that has its parameter list.
+        return FirstParameterList!.WithoutTrivia();
+    }
 }

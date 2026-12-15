@@ -509,7 +509,7 @@ It checks all `<exception>` documentation tags in a method and for each of them 
   * Explicit conversion of an element of a tuple (`OverflowException`, `InvalidCastException` and `InvalidOperationException`, without distinction).
   * An index from end `^n`, unless `n` is a constant that is not negative (`ArgumentOutOfRangeException`).
   * A `switch` expression that does not handle all values of its input (`SwitchExpressionException`, which derives from `InvalidOperationException`).
-  * Access to a static member, or creation of an instance, of a type that has a static constructor or static field initializers (`TypeInitializationException`).
+  * Access to a static member, or creation of an instance, of a type that has a static constructor, or static field or property initializers (`TypeInitializationException`).
 
 `NullReferenceException` is never reported by this rule: an `<exception cref="System.NullReferenceException">` tag is ignored, since almost any member access or invocation can throw it.
 

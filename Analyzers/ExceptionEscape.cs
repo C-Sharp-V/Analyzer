@@ -21,13 +21,21 @@ internal static class ExceptionEscape
     public static bool CanEscape(SemanticModelProvider models, SyntaxNode point, ITypeSymbol exceptionType, CancellationToken cancellationToken)
     {
         SemanticModel Model = models.GetModel(point.SyntaxTree);
+        SyntaxNode Current = point;
 
-        // Only the clauses of a try statement whose try block contains the point are considered.
-        for (SyntaxNode Current = point; Current.Parent is SyntaxNode Parent && !IsFunctionBoundary(Parent); Current = Parent)
+        while (true)
+        {
+            // ! The point is always in a member, which is a function boundary, so the loop ends before the root of the tree.
+            SyntaxNode Parent = Current.Parent!;
+            if (IsFunctionBoundary(Parent))
+                return true;
+
+            // Only the clauses of a try statement whose try block contains the point are considered.
             if (Parent is TryStatementSyntax Try && Current == Try.Block && IsStopped(Model, Try, exceptionType, cancellationToken))
                 return false;
 
-        return true;
+            Current = Parent;
+        }
     }
 
     /// <summary>

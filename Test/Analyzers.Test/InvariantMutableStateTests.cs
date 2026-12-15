@@ -239,6 +239,25 @@ internal sealed class InvariantMutableStateTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Message.Length > 0' reads property 'Message', which can change after construction")).ConfigureAwait(false);
     }
 
+    // A get-only property that cannot be overridden is checked for its source, which a property of a referenced assembly does not have.
+    [Test]
+    public async Task TestReportsNonVirtualPropertyWithoutSource()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <invariant {|#0:condition="InnerException is null"|}>The exception has no inner exception.</invariant>
+            public class ReadException : System.Exception
+            {
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'InnerException is null' reads property 'InnerException', which can change after construction")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsPropertyWithGetterBlock()
     {

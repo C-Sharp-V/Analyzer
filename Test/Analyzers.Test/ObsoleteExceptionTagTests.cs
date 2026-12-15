@@ -411,12 +411,13 @@ internal sealed class ObsoleteExceptionTagTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentOutOfRangeException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
     }
 
-    // The text of the cref attribute is kept as it is written, and so is a condition that the developer already wrote.
+    // The text of the cref attribute is kept as it is written, and so is a condition that the developer already wrote. An attribute with a prefix is not the condition.
     [TestCase("{|#0:cref=\"System.ArgumentNullException, System.ArgumentException\"|}", "condition=\"\" cref=\"System.ArgumentNullException, System.ArgumentException\"")]
     [TestCase("{|#0:cref=\"System.ArgumentNullException or other\"|}", "condition=\"\" cref=\"System.ArgumentNullException or other\"")]
     [TestCase("{|#0:cref='System.ArgumentNullException'|}", "condition=\"\" cref='System.ArgumentNullException'")]
     [TestCase("condition=\"x is not null\" {|#0:cref=\"System.ArgumentNullException\"|}", "condition=\"x is not null\" cref=\"System.ArgumentNullException\"")]
     [TestCase("{|#0:cref=\"System.ArgumentNullException\"|} condition=\"x is not null\"", "cref=\"System.ArgumentNullException\" condition=\"x is not null\"")]
+    [TestCase("{|#0:cref=\"System.ArgumentNullException\"|} x:condition=\"x is not null\"", "condition=\"\" cref=\"System.ArgumentNullException\" x:condition=\"x is not null\"")]
     public async Task TestFixKeepsAttributes(string attributes, string fixedAttributes)
     {
         string Source = CreateTagSource($"<exception {attributes}>x must not be null.</exception>");

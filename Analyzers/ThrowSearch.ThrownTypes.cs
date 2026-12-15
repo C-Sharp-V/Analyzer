@@ -57,7 +57,7 @@ internal sealed partial class ThrowSearch
         ITypeSymbol? DivisorType = GetUnderlyingType(right.Type);
         List<INamedTypeSymbol?> TypeList = [];
 
-        if (IsDivision && (IsIntegral(DivisorType) || IsDecimal(DivisorType)) && !IsConstant(right, value => value != 0))
+        if (IsDivision && DivisorType is not null && (IsIntegral(DivisorType) || IsDecimal(DivisorType)) && !IsConstant(right, value => value != 0))
             TypeList.Add(types.DivideByZero);
 
         bool IsMinValueDivision = IsDivision &&
@@ -97,15 +97,23 @@ internal sealed partial class ThrowSearch
 
     // The compiler checks a constant index. A range gets a slice of a span, which throws another exception than an index.
     private INamedTypeSymbol?[] GetInlineArrayExceptions(IInlineArrayAccessOperation operation)
-        => operation.Argument.ConstantValue.HasValue ? [] :
-           operation.Argument.Type?.ToDisplayString() == RangeTypeName ? [types.ArgumentOutOfRange] :
-           [types.IndexOutOfRange];
+    {
+        if (operation.Argument.ConstantValue.HasValue)
+        {
+            return [];
+        }
+        else
+        {
+            // ! An inline array access binds only with an int, Index or Range argument.
+            ITypeSymbol OperationArgumentType = operation.Argument.Type!;
+
+            return OperationArgumentType.ToDisplayString() == RangeTypeName ? [types.ArgumentOutOfRange] : [types.IndexOutOfRange];
+        }
+    }
 
     private INamedTypeSymbol?[] GetForEachExceptions(IForEachLoopOperation loop)
     {
-        if (loop.Syntax is not CommonForEachStatementSyntax Statement)
-            return [];
-
+        CommonForEachStatementSyntax Statement = (CommonForEachStatementSyntax)loop.Syntax;
         Conversion ElementConversion = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement).ElementConversion;
 
         return ElementConversion.IsExplicit && (ElementConversion.IsReference || ElementConversion.IsUnboxing) ? [types.InvalidCast] : [];
@@ -120,13 +128,9 @@ internal sealed partial class ThrowSearch
         _ => null,
     };
 
+    // A type with a static field or property initializer has an implicit static constructor.
     private static bool HasTypeInitializer(INamedTypeSymbol type)
-        => type.StaticConstructors.Length > 0 ||
-           type.GetMembers().Any(member => member.IsStatic && member.DeclaringSyntaxReferences.Any(HasInitializer));
-
-    private static bool HasInitializer(SyntaxReference reference)
-        => (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null, Parent.Parent: FieldDeclarationSyntax Field } && !Field.Modifiers.Any(SyntaxKind.ConstKeyword)) ||
-           reference.GetSyntax() is PropertyDeclarationSyntax { Initializer: not null };
+        => type.StaticConstructors.Length > 0;
 
     // A character has no conversion to decimal through IConvertible.
     private static bool IsConstant(IOperation operation, Func<decimal, bool> predicate)
@@ -142,7 +146,7 @@ internal sealed partial class ThrowSearch
     private static bool IsDecimal(ITypeSymbol? type)
         => GetUnderlyingType(type)?.SpecialType == SpecialType.System_Decimal;
 
-    private static bool IsIntegral(ITypeSymbol? type) => type?.SpecialType is
+    private static bool IsIntegral(ITypeSymbol type) => type.SpecialType is
         SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16 or
         SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or
         SpecialType.System_Char or SpecialType.System_IntPtr or SpecialType.System_UIntPtr;

@@ -34,6 +34,11 @@ internal sealed partial class ThrowSearch
         IUsingDeclarationOperation UsingDeclaration => GetDisposeMethods(UsingDeclaration.DeclarationGroup),
         IAwaitOperation Await => GetAwaitMethods(Await),
         ILockOperation Lock => GetLockMethods(Lock),
+        _ => GetCalledMethodsChained(operation),
+    };
+
+    private IEnumerable<IMethodSymbol?> GetCalledMethodsChained(IOperation operation) => operation switch
+    {
         IDeconstructionAssignmentOperation Deconstruction => GetDeconstructionMethods(Deconstruction),
         IRecursivePatternOperation Pattern => OfMethods(Pattern.DeconstructSymbol as IMethodSymbol),
         IListPatternOperation Pattern => OfMethods(GetReadMethod(Pattern.LengthSymbol), GetReadMethod(Pattern.IndexerSymbol)),
@@ -68,9 +73,7 @@ internal sealed partial class ThrowSearch
 
     private IEnumerable<IMethodSymbol?> GetForEachMethods(IForEachLoopOperation loop)
     {
-        if (loop.Syntax is not CommonForEachStatementSyntax Statement)
-            return [null];
-
+        CommonForEachStatementSyntax Statement = (CommonForEachStatementSyntax)loop.Syntax;
         ForEachStatementInfo Info = models.GetModel(Statement.SyntaxTree).GetForEachStatementInfo(Statement);
 
         return OfMethods(Info.GetEnumeratorMethod, Info.MoveNextMethod, Info.CurrentProperty?.GetMethod, Info.DisposeMethod, Info.ElementConversion.MethodSymbol);
@@ -101,9 +104,7 @@ internal sealed partial class ThrowSearch
 
     private IEnumerable<IMethodSymbol?> GetAwaitMethods(IAwaitOperation operation)
     {
-        if (operation.Syntax is not AwaitExpressionSyntax Expression)
-            return [null];
-
+        AwaitExpressionSyntax Expression = (AwaitExpressionSyntax)operation.Syntax;
         AwaitExpressionInfo Info = models.GetModel(Expression.SyntaxTree).GetAwaitExpressionInfo(Expression);
 
         return Info.IsDynamic ? [null] : OfMethods(Info.GetAwaiterMethod, Info.IsCompletedProperty?.GetMethod, Info.GetResultMethod);
@@ -115,7 +116,7 @@ internal sealed partial class ThrowSearch
         if (operation.LockedValue.Type is INamedTypeSymbol LockType && LockType.ToDisplayString() == LockTypeName)
         {
             IMethodSymbol? EnterScope = LockType.GetMembers("EnterScope").OfType<IMethodSymbol>().FirstOrDefault();
-            return OfMethods(EnterScope, EnterScope is null ? null : GetDisposeMethod(EnterScope.ReturnType));
+            return EnterScope is not null ? OfMethods(EnterScope, GetDisposeMethod(EnterScope.ReturnType)) : [null];
         }
 
         return types.Monitor?.GetMembers().OfType<IMethodSymbol>().Where(method => method.Name is "Enter" or "Exit") ?? [null];
@@ -123,9 +124,7 @@ internal sealed partial class ThrowSearch
 
     private List<IMethodSymbol?> GetDeconstructionMethods(IDeconstructionAssignmentOperation operation)
     {
-        if (operation.Syntax is not AssignmentExpressionSyntax Assignment)
-            return [null];
-
+        AssignmentExpressionSyntax Assignment = (AssignmentExpressionSyntax)operation.Syntax;
         List<IMethodSymbol?> MethodList = [];
         AddDeconstructionMethods(models.GetModel(Assignment.SyntaxTree).GetDeconstructionInfo(Assignment), MethodList);
 
@@ -146,14 +145,11 @@ internal sealed partial class ThrowSearch
 
     private static IEnumerable<IMethodSymbol?> GetImplicitIndexerMethods(IImplicitIndexerReferenceOperation operation)
     {
-        IMethodSymbol? Length = (operation.LengthSymbol as IPropertySymbol)?.GetMethod;
+        IMethodSymbol? Length = ((IPropertySymbol)operation.LengthSymbol).GetMethod;
 
-        return operation.IndexerSymbol switch
-        {
-            IPropertySymbol Indexer => OfMethods([Length, .. GetAccessors(operation, Indexer)]),
-            IMethodSymbol Method => OfMethods(Length, Method),
-            _ => OfMethods(Length),
-        };
+        return operation.IndexerSymbol is IPropertySymbol Indexer
+            ? OfMethods([Length, .. GetAccessors(operation, Indexer)])
+            : OfMethods(Length, (IMethodSymbol)operation.IndexerSymbol);
     }
 
     // A property that returns a reference has no setter: assigning it calls the getter.

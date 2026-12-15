@@ -38,29 +38,38 @@ public sealed partial class ContractTagAnalyzer
                                  .All(property => IsImmutableProperty(property, isSealed, cancellationToken));
 
     // The instance of a member in a property pattern is the value matched with the pattern.
-    private static IPatternOperation? GetEnclosingPattern(IOperation operation)
+    private static IPatternOperation GetEnclosingPattern(IOperation operation)
     {
-        IOperation? Current = operation.Parent;
+        IOperation Current = operation;
 
-        while (Current is not null and not IPatternOperation)
-            Current = Current.Parent;
+        while (true)
+        {
+            // ! An instance reference to the input of a pattern is always the instance of a member in a property pattern.
+            Current = Current.Parent!;
 
-        return Current as IPatternOperation;
+            if (Current is IPatternOperation PatternOperation)
+                return PatternOperation;
+        }
     }
 
     // A pattern nested in another one is matched with a member of the value, unless the outer pattern only combines or negates patterns.
-    private static bool IsMatchedWithThis(IPatternOperation? pattern)
+    private static bool IsMatchedWithThis(IPatternOperation pattern)
     {
-        IOperation? Current = pattern?.Parent;
+        IOperation Current = pattern;
 
-        while (Current is IBinaryPatternOperation or INegatedPatternOperation)
-            Current = Current.Parent;
-
-        return Current switch
+        while (true)
         {
-            IIsPatternOperation IsPattern => IsThis(IsPattern.Value),
-            ISwitchExpressionArmOperation { Parent: ISwitchExpressionOperation Switch } => IsThis(Switch.Value),
-            _ => false,
-        };
+            // ! A pattern is never the root of an operation tree: it is always part of an expression, a case clause or another pattern.
+            Current = Current.Parent!;
+
+            if (Current is IIsPatternOperation IsPattern)
+                return IsThis(IsPattern.Value);
+
+            if (Current is ISwitchExpressionArmOperation { Parent: ISwitchExpressionOperation Switch })
+                return IsThis(Switch.Value);
+
+            if (Current is not IBinaryPatternOperation and not INegatedPatternOperation)
+                return false;
+        }
     }
 }

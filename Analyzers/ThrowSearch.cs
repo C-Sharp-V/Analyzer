@@ -36,8 +36,12 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
     private bool CanThrow(IEnumerable<SyntaxNode> roots, int depth)
     {
         foreach (SyntaxNode Root in roots)
-            if (models.GetModel(Root.SyntaxTree).GetOperation(Root, cancellationToken) is IOperation Operation && CanThrow(Operation, depth))
+        {
+            // ! Each root binds to an operation, an invalid one if the code has errors.
+            IOperation Operation = models.GetModel(Root.SyntaxTree).GetOperation(Root, cancellationToken)!;
+            if (CanThrow(Operation, depth))
                 return true;
+        }
 
         return false;
     }
@@ -124,15 +128,12 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
         return CanThrow(RootList, depth + 1);
     }
 
-    private SyntaxNode? GetBodyRoot(IMethodSymbol method, SyntaxNode declaration) => declaration switch
+    private SyntaxNode? GetBodyRoot(IMethodSymbol method, SyntaxNode declaration)
     {
-        BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } when method.PartialImplementationPart is IMethodSymbol Implementation
-            => Implementation.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken),
-        BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } => null,
-        BaseMethodDeclarationSyntax or ArrowExpressionClauseSyntax => declaration,
-        AccessorDeclarationSyntax { Body: null, ExpressionBody: null } => null,
-        AccessorDeclarationSyntax => declaration,
-        LocalFunctionStatementSyntax LocalFunction => (SyntaxNode?)LocalFunction.Body ?? LocalFunction.ExpressionBody,
-        _ => null,
-    };
+        return declaration is BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } ? method.PartialImplementationPart is IMethodSymbol Implementation ? Implementation.DeclaringSyntaxReferences.First().GetSyntax(cancellationToken) : null :
+               declaration is BaseMethodDeclarationSyntax or ArrowExpressionClauseSyntax ? declaration :
+               declaration is AccessorDeclarationSyntax { Body: null, ExpressionBody: null } ? null :
+               declaration is LocalFunctionStatementSyntax LocalFunction ? (SyntaxNode?)LocalFunction.Body ?? LocalFunction.ExpressionBody :
+               declaration;
+    }
 }
