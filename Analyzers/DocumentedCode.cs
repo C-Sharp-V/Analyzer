@@ -104,16 +104,13 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
         // The documentation of a partial constructor is on its definition, and the code, with the constructor initializer, in its implementation.
         ConstructorDeclarationSyntax CodeDeclaration = Symbol.PartialImplementationPart?.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) as ConstructorDeclarationSyntax ?? constructor;
         List<SyntaxNode> RootList = [CodeDeclaration];
-        IMethodSymbol? ImplicitBaseConstructor = null;
 
         // Field initializers run in every constructor that doesn't chain to another one of the same type.
         if (CodeDeclaration.Initializer is null || CodeDeclaration.Initializer.IsKind(SyntaxKind.BaseConstructorInitializer))
             RootList.AddRange(GetInstanceInitializers(Symbol.ContainingType, cancellationToken));
 
-        if (CodeDeclaration.Initializer is null)
-            ImplicitBaseConstructor = GetImplicitBaseConstructor(Symbol.ContainingType);
-
-        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+        // A constructor without an initializer calls the base constructor implicitly, and this call, to the constructor that the compiler chose, is in the code of the constructor.
+        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor: null);
     }
 
     private static DocumentedCode? CreateForType(MemberDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
@@ -182,10 +179,16 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
         }
     }
 
+    // A primary constructor without a base call has no code for the call to the base constructor. Overload resolution without arguments prefers a constructor without parameters, then one whose parameters are all optional, then one with a params parameter.
     private static IMethodSymbol? GetImplicitBaseConstructor(INamedTypeSymbol type)
     {
-        return type.TypeKind != TypeKind.Class || type.BaseType is not INamedTypeSymbol BaseType || BaseType.SpecialType == SpecialType.System_Object
-            ? null
-            : BaseType.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.All(parameter => parameter.IsOptional || parameter.IsParams));
+        if (type.TypeKind != TypeKind.Class || type.BaseType is not INamedTypeSymbol BaseType || BaseType.SpecialType == SpecialType.System_Object)
+            return null;
+
+        List<IMethodSymbol> CandidateList = [.. BaseType.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional || parameter.IsParams))];
+
+        return CandidateList.FirstOrDefault(constructor => constructor.Parameters.Length == 0) ??
+               CandidateList.FirstOrDefault(constructor => constructor.Parameters.All(parameter => parameter.IsOptional)) ??
+               CandidateList.FirstOrDefault();
     }
 }
