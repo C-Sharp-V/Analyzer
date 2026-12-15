@@ -708,6 +708,64 @@ internal sealed class UnthrownExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
+    // The implicit call to the base constructor is to the constructor that the compiler chooses, whatever the order of the declarations.
+    [TestCase("private Base(int count = 0) => throw new System.IO.IOException(); private Base() { }")]
+    [TestCase("private Base(params int[] items) => throw new System.IO.IOException(); private Base(int count = 0) { }")]
+    public async Task TestReportsConstructorWithImplicitBaseConstructorThatCannotThrow(string constructors)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Base
+            {
+                {{constructors}}
+
+                public class Derived : Base
+                {
+                    /// <summary>Initializes a new instance of the <see cref="Derived"/> class.</summary>
+                    /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                    public Derived()
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // A primary constructor without a base call calls the base constructor that the compiler would choose without arguments.
+    [TestCase("private Base(int count = 0) => throw new System.IO.IOException(); private Base() { }")]
+    [TestCase("private Base(params int[] items) => throw new System.IO.IOException(); private Base(int count = 0) { }")]
+    [TestCase("private Base(int count) => throw new System.IO.IOException(); private Base(params int[] items) { }")]
+    public async Task TestReportsPrimaryConstructorWithImplicitBaseConstructorThatCannotThrow(string constructors)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Base
+            {
+                {{constructors}}
+
+                /// <summary>A derived type.</summary>
+                /// <param name="name">The name.</param>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public class Derived(string name) : Base
+                {
+                    public string Name => name;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresImplicitBaseConstructor()
     {
