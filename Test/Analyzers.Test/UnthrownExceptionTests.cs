@@ -538,6 +538,75 @@ internal sealed class UnthrownExceptionTests
             DiagnosticResult.CompilerError("CS0156").WithLocation(0)).ConfigureAwait(false);
     }
 
+    // .NET Standard 2.0 has no SwitchExpressionException, and a switch expression throws InvalidOperationException instead.
+    [Test]
+    public async Task TestIgnoresNonExhaustiveSwitchExpressionWithoutSwitchExpressionException()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Values
+            {
+                /// <summary>Gets the name of a value.</summary>
+                /// <exception cref="System.InvalidOperationException">The value is unknown.</exception>
+                public static string GetName(int value) => value switch
+                {
+                    0 => "zero",
+                    1 => "one",
+                };
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, ReferenceAssemblies.NetStandard.NetStandard20, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The invocation of a delegate calls a method that is not known.
+    [Test]
+    public async Task TestIgnoresInvocationOfPrivateDelegate()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public sealed class Notifier
+            {
+                private readonly Handler Callback = () => { };
+
+                private delegate void Handler();
+
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public void Run() => Callback();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A switch expression throws SwitchExpressionException, which is not related to the other exceptions that derive from InvalidOperationException.
+    [Test]
+    public async Task TestReportsUnrelatedExceptionOfSwitchExpression()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Values
+            {
+                /// <summary>Gets the name of a value.</summary>
+                /// <exception {|#0:cref="System.ObjectDisposedException"|}>The value is unknown.</exception>
+                public static string GetName(int value) => value switch
+                {
+                    0 => "zero",
+                    1 => "one",
+                };
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'GetName' documents 'ObjectDisposedException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresNonExhaustiveSwitchExpression()
     {
@@ -836,15 +905,16 @@ internal sealed class UnthrownExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestIgnoresPrimaryConstructorWithImplicitBaseConstructorThatThrows()
+    [TestCase("private Base() => throw new System.IO.IOException();")]
+    [TestCase("private Base(params int[] items) => throw new System.IO.IOException();")]
+    public async Task TestIgnoresPrimaryConstructorWithImplicitBaseConstructorThatThrows(string constructor)
     {
-        const string Source = """
+        string Source = $$"""
             namespace Sample;
 
             public class Base
             {
-                private Base() => throw new System.IO.IOException();
+                {{constructor}}
 
                 /// <summary>A derived type.</summary>
                 /// <param name="name">The name.</param>
@@ -863,6 +933,7 @@ internal sealed class UnthrownExceptionTests
     [TestCase("private Base(int count = 0) => throw new System.IO.IOException(); private Base() { }")]
     [TestCase("private Base(params int[] items) => throw new System.IO.IOException(); private Base(int count = 0) { }")]
     [TestCase("private Base(int count) => throw new System.IO.IOException(); private Base(params int[] items) { }")]
+    [TestCase("private Base(int count = 0, params int[] items) => throw new System.IO.IOException(); private Base(int count = 0, int other = 0) { }")]
     public async Task TestReportsPrimaryConstructorWithImplicitBaseConstructorThatCannotThrow(string constructors)
     {
         string Source = $$"""
@@ -886,6 +957,34 @@ internal sealed class UnthrownExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // Without a base constructor that can be called without arguments, the implicit base call is an error and calls nothing.
+    [Test]
+    public async Task TestReportsPrimaryConstructorWithoutParameterlessBaseConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Base
+            {
+                private Base(int count) => throw new System.IO.IOException();
+
+                /// <summary>A derived type.</summary>
+                /// <param name="name">The name.</param>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public class {|#1:Derived|}(string name) : Base
+                {
+                    public string Name => name;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw"),
+            DiagnosticResult.CompilerError("CS7036").WithLocation(1).WithArguments("count", "Sample.Base.Base(int)")).ConfigureAwait(false);
     }
 
     [Test]
@@ -955,6 +1054,12 @@ internal sealed class UnthrownExceptionTests
     [TestCase("System.OverflowException", "int value", "_ = checked(-value);")]
     [TestCase("System.DivideByZeroException", "decimal value", "_ = value / value;")]
     [TestCase("System.OverflowException", "double value", "_ = (decimal)value;")]
+    [TestCase("System.OverflowException", "int count", "_ = new int[2, count];")]
+    [TestCase("System.OverflowException", "int value", "_ = value / -1;")]
+    [TestCase("System.DivideByZeroException", "sbyte value", "value /= value;")]
+    [TestCase("System.DivideByZeroException", "byte value", "value /= value;")]
+    [TestCase("System.DivideByZeroException", "short value", "value /= value;")]
+    [TestCase("System.DivideByZeroException", "ushort value", "value /= value;")]
     public async Task TestIgnoresExceptionOfOperation(string exception, string parameter, string statement)
     {
         string Source = $$"""
@@ -992,6 +1097,35 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A call to an instance method needs an instance, so the type is already initialized.
+    [Test]
+    public async Task TestReportsInstanceCallOnTypeWithStaticConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Settings
+            {
+                static Settings()
+                {
+                }
+
+                /// <summary>Runs.</summary>
+                /// <exception {|#0:cref="System.TypeInitializationException"|}>The settings are invalid.</exception>
+                public void Run() => Reset();
+
+                private void Reset()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'TypeInitializationException', which it cannot throw")).ConfigureAwait(false);
     }
 
     // A static field or property without an initializer, a constant and a static method need no type initializer.
@@ -1086,10 +1220,13 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestIgnoresPrivateExternMethod()
+    // A private extern member, whether a method, an accessor or a local function, runs code the analyzer does not see.
+    [TestCase("Execute()", "[DllImport(\"native.dll\")] private static extern void Execute();")]
+    [TestCase("_ = Count", "private static extern int Count { [DllImport(\"native.dll\")] get; }")]
+    [TestCase("Execute(); [DllImport(\"native.dll\")] static extern void Execute()", "")]
+    public async Task TestIgnoresCallOfPrivateExternMember(string statement, string member)
     {
-        const string Source = """
+        string Source = $$"""
             using System.Runtime.InteropServices;
 
             namespace Sample;
@@ -1098,10 +1235,9 @@ internal sealed class UnthrownExceptionTests
             {
                 /// <summary>Runs native code.</summary>
                 /// <exception cref="System.IO.IOException">The file is invalid.</exception>
-                public static void Run() => Execute();
+                public static void Run() { {{statement}}; }
 
-                [DllImport("native.dll")]
-                private static extern void Execute();
+                {{member}}
             }
             """;
 
@@ -1239,6 +1375,88 @@ internal sealed class UnthrownExceptionTests
                 /// <summary>Runs.</summary>
                 /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
                 public void Run()
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // An assignment through a property that returns a reference calls its get accessor.
+    [Test]
+    public async Task TestIgnoresAssignmentThroughRefPropertyThatThrows()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Values
+            {
+                private static ref int Slot
+                {
+                    get { throw new System.IO.IOException(); }
+                }
+
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run() => Slot = 1;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // Adding a handler calls the add accessor of the event, and removing it calls the remove accessor.
+    [TestCase("throw new System.IO.IOException();", "", "Changed += Handle;")]
+    [TestCase("", "throw new System.IO.IOException();", "Changed -= Handle;")]
+    public async Task TestIgnoresPrivateEventAccessorThatThrows(string add, string remove, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Notifier
+            {
+                private event System.Action Changed
+                {
+                    add { {{add}} }
+                    remove { {{remove}} }
+                }
+
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
+
+                private static void Handle()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The Dispose method of a resource can be an explicit implementation of the interface.
+    [TestCase("System.IDisposable", "void System.IDisposable.Dispose() { }", "void", "using (resource) { }")]
+    [TestCase("System.IAsyncDisposable", "System.Threading.Tasks.ValueTask System.IAsyncDisposable.DisposeAsync() => default;", "async System.Threading.Tasks.Task", "await using (resource) { }")]
+    public async Task TestReportsExplicitDisposeThatDoesNotThrow(string interfaceName, string dispose, string returnType, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public sealed class Resource : {{interfaceName}}
+            {
+                {{dispose}}
+
+                /// <summary>Runs.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static {{returnType}} Run(Resource resource)
                 {
                     {{statement}}
                 }
@@ -1502,6 +1720,59 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
     }
 
+    // An extension method called in its reduced form is found in the catalog as the static method, and the operator is called implicitly.
+    [TestCase("_ = text.Measure()")]
+    [TestCase("_ = Extensions.Measure(text)")]
+    [TestCase("counter++")]
+    public async Task TestReportsExceptionThatFakeContractOfHiddenCallExcludes(string statement)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Makes a call.</summary>
+                /// <param name="text">A text.</param>
+                /// <param name="counter">A counter.</param>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The call failed.</exception>
+                public static void Use(string text, Counter counter) { {{statement}}; }
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // The contract of Handler.Invoke is wrong on purpose: a delegate runs whatever method it refers to, so its invocation can throw anything.
+    [Test]
+    public async Task TestIgnoresFakeContractOfDelegateInvocation()
+    {
+        const string Source = """
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Makes a call.</summary>
+                /// <param name="handler">A handler.</param>
+                /// <exception cref="System.InvalidOperationException">The call failed.</exception>
+                public static void Use(Handler handler) => handler();
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
     [TestCase("completed.Value = 1")]
     [TestCase("_ = completing.RemoveExceptions(string.Empty)")]
     public async Task TestReportsExceptionThatCompletedContractExcludes(string access)
@@ -1631,6 +1902,90 @@ internal sealed class UnthrownExceptionTests
         MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A member that overrides a base member inherits its contract, even when it also implements an interface member.
+    [TestCase("derived.Run()")]
+    [TestCase("both.Run()")]
+    [TestCase("_ = holder.Value")]
+    [TestCase("holder.Value = 1")]
+    public async Task TestReportsExceptionThatOverriddenFakeContractExcludes(string access)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a member.</summary>
+                /// <param name="derived">An object that overrides a method.</param>
+                /// <param name="both">An object that overrides a method and implements an interface.</param>
+                /// <param name="holder">A holder that overrides a property and implements an interface.</param>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The access failed.</exception>
+                public static void Use(MethodDerived derived, Both both, HolderBoth holder) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // The interface members that Both and HolderBoth implement have contracts that do not exclude any exception.
+    [TestCase("((IBoth)both).Run()")]
+    [TestCase("_ = ((IHolderBoth)holder).Value")]
+    [TestCase("((IHolderBoth)holder).Value = 1")]
+    public async Task TestIgnoresAccessThroughInterfaceOfFakeContract(string access)
+    {
+        string Source = $$"""
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Accesses
+            {
+                /// <summary>Accesses a member.</summary>
+                /// <param name="both">An object that overrides a method and implements an interface.</param>
+                /// <param name="holder">A holder that overrides a property and implements an interface.</param>
+                /// <exception cref="System.InvalidOperationException">The access failed.</exception>
+                public static void Use(Both both, HolderBoth holder) => {{access}};
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, [Fake], isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // Version 1.0.0.0 of the catalog has no contract for Versioned.Run, so the contract is found only if the exact version is selected.
+    [Test]
+    public async Task TestReportsExceptionThatFakeContractOfExactVersionExcludes()
+    {
+        const string Source = """
+            using Fake0123456789;
+
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Makes a call.</summary>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The call failed.</exception>
+                public static void Use() => Versioned.Run();
+            }
+            """;
+
+        MetadataReference Fake = await Sample.CompileSecondFakeAsync().ConfigureAwait(false);
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            [Fake],
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Use' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
     }
 
     [TestCase("_ = Name")]
@@ -2060,5 +2415,75 @@ internal sealed class UnthrownExceptionTests
             Source,
             isCSharpV: false,
             DiagnosticResult.CompilerError("CS0117").WithLocation(0)).ConfigureAwait(false);
+    }
+
+    // Only an explicit conversion from a nullable value type to a value type throws InvalidOperationException.
+    [Test]
+    public async Task TestReportsInvalidOperationOfExplicitNumericConversion()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Conversions
+            {
+                /// <summary>Converts a value.</summary>
+                /// <param name="value">The value.</param>
+                /// <returns>The converted value.</returns>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The value has no value.</exception>
+                public static int Convert(long value) => (int)value;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Convert' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // Pointer arithmetic throws no exception, even in a checked context.
+    [TestCase("pointer + 1")]
+    [TestCase("1 + pointer")]
+    public async Task TestReportsOverflowOfCheckedPointerArithmetic(string expression)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static unsafe class Pointers
+            {
+                /// <summary>Moves a pointer.</summary>
+                /// <param name="pointer">The pointer.</param>
+                /// <returns>The next pointer.</returns>
+                /// <exception {|#0:cref="System.OverflowException"|}>The pointer overflows.</exception>
+                public static int* Next(int* pointer) => checked({{expression}});
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Next' documents 'OverflowException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // A type parameter without a class constraint is not an exception, so the compiler rejects the throw, and the analyzer takes it as throwing Exception.
+    [Test]
+    public async Task TestIgnoresThrowOfUnconstrainedTypeParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Throwers
+            {
+                /// <summary>Throws a value.</summary>
+                /// <typeparam name="T">The type of the value.</typeparam>
+                /// <param name="value">The value.</param>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Throw<T>(T value) => throw {|#0:value|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0029").WithLocation(0).WithArguments("T", "System.Exception")).ConfigureAwait(false);
     }
 }

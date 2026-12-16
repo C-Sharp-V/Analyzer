@@ -129,7 +129,7 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
         if (Symbol.MethodKind == MethodKind.StaticConstructor)
             return null;
 
-        CodeMember Member = new(kind, Symbol, name, IsOfIndexer: false, declaration);
+        CodeMember Member = new(kind, Symbol, name, declaration);
 
         return new DocumentedMember(declaration, [Member], IsPropertyOrIndexer: false, Member.CapitalizedKind, name);
     }
@@ -143,7 +143,7 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
         if (GetPrimaryConstructor(Type, cancellationToken) is not IMethodSymbol Constructor)
             return null;
 
-        CodeMember Member = new(CodeMemberKind.Constructor, Constructor, Type.Name, IsOfIndexer: false, declaration);
+        CodeMember Member = new(CodeMemberKind.Constructor, Constructor, Type.Name, declaration);
 
         return new DocumentedMember(declaration, [Member], IsPropertyOrIndexer: false, Member.CapitalizedKind, Type.Name);
     }
@@ -163,10 +163,10 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
         ImmutableArray<CodeMember>.Builder MemberList = ImmutableArray.CreateBuilder<CodeMember>();
 
         if (Property.GetMethod is IMethodSymbol Getter)
-            MemberList.Add(new CodeMember(CodeMemberKind.Getter, Getter, PropertyName, IsIndexer, declaration));
+            MemberList.Add(new CodeMember(CodeMemberKind.Getter, Getter, PropertyName, declaration, IsIndexer));
 
         if (Property.SetMethod is IMethodSymbol Setter)
-            MemberList.Add(new CodeMember(Setter.IsInitOnly ? CodeMemberKind.InitAccessor : CodeMemberKind.Setter, Setter, PropertyName, IsIndexer, declaration));
+            MemberList.Add(new CodeMember(Setter.IsInitOnly ? CodeMemberKind.InitAccessor : CodeMemberKind.Setter, Setter, PropertyName, declaration, IsIndexer));
 
         LocalizableString PropertyKind = LocalizedText.Create(IsIndexer ? nameof(Resources.CodeKindIndexer) : nameof(Resources.CodeKindProperty));
 

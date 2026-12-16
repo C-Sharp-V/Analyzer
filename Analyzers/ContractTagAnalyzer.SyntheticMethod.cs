@@ -3,6 +3,7 @@ namespace CSharpV.Analyzers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -19,6 +20,8 @@ public sealed partial class ContractTagAnalyzer
     private static void AddSyntheticMethod(Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> syntheticTable, CodeMember member, BlockSyntax body, CancellationToken cancellationToken)
     {
         SyntaxNode Container = member.Declaration is BasePropertyDeclarationSyntax { Parent: TypeDeclarationSyntax PropertyContainer } ? PropertyContainer : member.Declaration;
+
+        // Stryker disable once String : the conditions are bound in each body whatever the name, and errors on the method declaration are not those of the condition.
         string Name = $"{SyntheticMethodPrefix}{syntheticTable.Values.Sum(list => list.Count)}";
 
         if (!syntheticTable.TryGetValue(Container, out List<MemberDeclarationSyntax>? SyntheticList))
@@ -33,6 +36,7 @@ public sealed partial class ContractTagAnalyzer
     // The invariants of a type are bound in a parameterless instance method of the type that returns void, added to the declaration that has the tags.
     private static void AddInvariantMethod(Dictionary<SyntaxNode, List<MemberDeclarationSyntax>> syntheticTable, TypeDeclarationSyntax type, BlockSyntax body)
     {
+        // Stryker disable once String : the conditions are bound in each body whatever the name, and errors on the method declaration are not those of the condition.
         string Name = $"{SyntheticMethodPrefix}{syntheticTable.Values.Sum(list => list.Count)}";
 
         if (!syntheticTable.TryGetValue(type, out List<MemberDeclarationSyntax>? SyntheticList))
@@ -47,22 +51,13 @@ public sealed partial class ContractTagAnalyzer
 
     private static MethodDeclarationSyntax CreateSyntheticMethod(CodeMember member, BlockSyntax body, string name, CancellationToken cancellationToken)
     {
+        // The type of result comes from the member, so the method returns void whatever the member returns.
         TypeSyntax VoidType = SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword));
-        TypeSyntax ReturnType;
-        ParameterListSyntax ParameterList;
+        ParameterListSyntax ParameterList = member.Declaration is BasePropertyDeclarationSyntax Property
+            ? GetAccessorParameters(member, Property)
+            : GetPrimaryConstructorParameters(member, cancellationToken);
 
-        if (member.Declaration is BasePropertyDeclarationSyntax Property)
-        {
-            ReturnType = member.Kind == CodeMemberKind.Getter ? Property.Type.WithoutTrivia() : VoidType;
-            ParameterList = GetAccessorParameters(member, Property);
-        }
-        else
-        {
-            ReturnType = VoidType;
-            ParameterList = GetPrimaryConstructorParameters(member, cancellationToken);
-        }
-
-        MethodDeclarationSyntax Method = SyntaxFactory.MethodDeclaration(ReturnType, SyntaxFactory.Identifier(name)).WithParameterList(ParameterList).WithBody(body);
+        MethodDeclarationSyntax Method = SyntaxFactory.MethodDeclaration(VoidType, SyntaxFactory.Identifier(name)).WithParameterList(ParameterList).WithBody(body);
 
         if (member.Symbol.IsStatic)
             Method = Method.AddModifiers(SyntaxFactory.Token(SyntaxKind.StaticKeyword));
@@ -96,7 +91,8 @@ public sealed partial class ContractTagAnalyzer
         ParameterListSyntax? FirstParameterList = member.Symbol.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))
                                                                                          .OfType<TypeDeclarationSyntax>()
                                                                                          .Select(declaration => declaration.ParameterList)
-                                                                                         .FirstOrDefault(parameterList => parameterList is not null);
+                                                                                         .Where(parameterList => parameterList is not null)
+                                                                                         .FirstItem();
 
         // ! The member is a primary constructor, which is declared by the type declaration that has its parameter list.
         return FirstParameterList!.WithoutTrivia();

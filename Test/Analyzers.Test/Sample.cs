@@ -134,6 +134,46 @@ internal static class Sample
                 public override int Value { get; set; }
             }
 
+            public class MethodBase
+            {
+                public virtual void Run() { }
+            }
+
+            public sealed class MethodDerived : MethodBase
+            {
+                public override void Run() { }
+            }
+
+            public class BothBase
+            {
+                public virtual void Run() { }
+            }
+
+            public interface IBoth
+            {
+                void Run();
+            }
+
+            public sealed class Both : BothBase, IBoth
+            {
+                public override void Run() { }
+            }
+
+            public class HolderBothBase
+            {
+                public virtual int Value { get; set; }
+            }
+
+            public interface IHolderBoth
+            {
+                int Value { get; set; }
+            }
+
+            public sealed class HolderBoth : HolderBothBase, IHolderBoth
+            {
+                public override int Value { get; set; }
+            }
+
             public sealed class Completed
             {
                 public int Run(string value) => value.Length;
@@ -154,6 +194,35 @@ internal static class Sample
                 public int AddPostcondition(string value) => value.Length;
 
                 public int Value { get; set; }
+            }
+
+            public static class Extensions
+            {
+                public static int Measure(this string value) => value.Length;
+            }
+
+            public struct Counter
+            {
+                public static Counter operator ++(Counter value) => value;
+            }
+
+            public delegate void Handler();
+            """;
+
+        return CompileAsync("fake0123456789", FakeSource);
+    }
+
+    public static Task<MetadataReference> CompileSecondFakeAsync()
+    {
+        // The second version of the test assembly of the contract catalog, whose only contract is in its Contracts/fake0123456789/2.0.0.0 directory.
+        const string FakeSource = """
+            [assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+
+            namespace Fake0123456789;
+
+            public static class Versioned
+            {
+                public static void Run() { }
             }
             """;
 

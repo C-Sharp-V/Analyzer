@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,7 +17,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 public sealed partial class ContractTagAnalyzer
 {
     private const string ResultKeyword = "result";
-    private const string NameOfKeyword = "nameof";
     private const string ReturnValueVariableName = "CSharpV_Result";
     private const string ConditionVariableName = "CSharpV_Condition";
     private const string TaskName = "System.Threading.Tasks.Task";
@@ -63,6 +63,7 @@ public sealed partial class ContractTagAnalyzer
 
     private static void ValidateConditions(SemanticModelAnalysisContext context, List<ContractCondition> conditionList, List<InvariantCondition> invariantList)
     {
+        // Stryker disable once Statement : without conditions, binding copies the tree unchanged and nothing is validated, so the return only saves that work.
         if (conditionList.Count == 0 && invariantList.Count == 0)
             return;
 
@@ -93,7 +94,7 @@ public sealed partial class ContractTagAnalyzer
 
     private static ExpressionSyntax GetBoundExpression(SyntaxNode boundRoot, SyntaxAnnotation annotation)
     {
-        SyntaxNode Node = boundRoot.GetAnnotatedNodes(annotation).FirstOrDefault();
+        SyntaxNode Node = boundRoot.GetAnnotatedNodes(annotation).FirstItem();
         Debug.Assert(Node is ExpressionSyntax, "The node is created as an expression syntax");
 
         return (ExpressionSyntax)Node;
@@ -158,6 +159,7 @@ public sealed partial class ContractTagAnalyzer
     {
         TypeSyntax? ResultType = GetResultType(compilation, member.Symbol);
 
+        // Stryker disable once Conditional : a precondition does not replace the result keyword, so the variable declared for it would never be used, unless the condition named the internal variable directly.
         return SyntaxFactory.Block(conditions.Select(condition => CreateConditionBlock(condition, condition.IsPostcondition ? ResultType : null)));
     }
 
@@ -205,15 +207,9 @@ public sealed partial class ContractTagAnalyzer
     private static bool IsResultKeyword(ExpressionSyntax expression)
         => expression.IsKind(ResultExpressionKind) || (expression is IdentifierNameSyntax Name && IsResultIdentifier(Name));
 
-    private static ExpressionSyntax CreateReturnValueReference(ExpressionSyntax keyword)
-    {
-        IdentifierNameSyntax Reference = SyntaxFactory.IdentifierName(ReturnValueVariableName);
-
-        // The return value has no name: in parentheses, the compiler reports nameof(result) and nameof(result.Length) as it does for field.
-        ExpressionSyntax Replacement = IsNameOfArgument(keyword) ? SyntaxFactory.ParenthesizedExpression(Reference) : Reference;
-
-        return Replacement.WithTriviaFrom(keyword);
-    }
+    // The return value has no name: in parentheses, the compiler reports nameof(result) and nameof(result.Length), and gives no name to a tuple element or to a member of an anonymous type, as it does for field.
+    private static ParenthesizedExpressionSyntax CreateReturnValueReference(ExpressionSyntax keyword)
+        => SyntaxFactory.ParenthesizedExpression(SyntaxFactory.IdentifierName(ReturnValueVariableName)).WithTriviaFrom(keyword);
 
     // Roslyn parses result and @result as the same identifier: only the text of the token tells the keyword from the escaped name.
     private static bool IsResultIdentifier(IdentifierNameSyntax name)
@@ -230,9 +226,6 @@ public sealed partial class ContractTagAnalyzer
     // The first name of an extended property pattern, as in { result.Length: 0 }, is a member of the matched value.
     private static bool IsPropertyPatternName(IdentifierNameSyntax name)
         => GetMemberAccessRoot(name).Parent is ExpressionColonSyntax;
-
-    private static bool IsNameOfArgument(ExpressionSyntax expression)
-        => GetMemberAccessRoot(expression).Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Arguments.Count: 1, Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: NameOfKeyword } } } };
 
     private static ExpressionSyntax GetMemberAccessRoot(ExpressionSyntax expression)
     {

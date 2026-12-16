@@ -172,6 +172,27 @@ internal sealed class InvalidAccessorTests
             AnalyzerVerifier.Diagnostic(Id, 0, message)).ConfigureAwait(false);
     }
 
+    // The exception type and the condition of a tag that applies to no accessor are not checked, even if the condition cannot be parsed.
+    [TestCase("value is whatever")]
+    [TestCase("value &gt;")]
+    public async Task TestReportsOnlyMissingAccessor(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Reader
+            {
+                /// <precondition condition="{{condition}}" cref="System.Exception" {|#0:accessor="set"|}>The value is valid.</precondition>
+                public int Count { get; }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Property 'Count' has no 'set' or 'init' accessor")).ConfigureAwait(false);
+    }
+
     [TestCase("public int Count { get; set; }", "get")]
     [TestCase("public int Count { get; set; }", "set")]
     [TestCase("public int Count { get; init; }", "set")]

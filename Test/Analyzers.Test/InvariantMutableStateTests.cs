@@ -220,6 +220,26 @@ internal sealed class InvariantMutableStateTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Count >= 0' reads property 'Count', which can change after construction")).ConfigureAwait(false);
     }
 
+    // The Deconstruct method of a record reads all its positional properties, and one of them can change.
+    [Test]
+    public async Task TestReportsDeconstructOfRecordWithSettablePositionalProperty()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <invariant {|#0:condition="this is (>= 0, >= 0)"|}>The range is not negative.</invariant>
+            public sealed record Range(int Start, int End)
+            {
+                public int End { get; set; } = End;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'this is (>= 0, >= 0)' reads method 'Deconstruct', which can change after construction")).ConfigureAwait(false);
+    }
+
     // A property of a referenced assembly has no source, and its get accessor may have a body.
     [Test]
     public async Task TestReportsPropertyWithoutSource()

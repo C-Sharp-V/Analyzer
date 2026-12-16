@@ -2,6 +2,8 @@
 
 setlocal
 
+call ..\..\Certification\set_tokens.bat
+
 set PROJECTNAME=Analyzers
 set TESTPROJECTNAME=%PROJECTNAME%.Test
 set CSHARPVTESTPROJECTNAME=%PROJECTNAME%.CSharpV.Test
@@ -46,12 +48,12 @@ if not "%errorlevel%"=="0" goto error_tests_failed
 dotnet test --project ./Test/%CSHARPVTESTPROJECTNAME% --no-build -p:Platform=%PLATFORM% -c %CONFIGURATION% -f %FRAMEWORK% --output Detailed --coverage --coverage-output-format cobertura --coverage-output %CSHARPVRESULTFILEPATH%
 if not "%errorlevel%"=="0" goto error_tests_failed
 
-%REPORTGENERATOR_EXE% -reports:%OLDRESULTFILEPATH%;%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs"
+%REPORTGENERATOR_EXE% -reports:%OLDRESULTFILEPATH%;%RESULTFILEPATH%;%CSHARPVRESULTFILEPATH% -targetdir:.\CoverageReports -reporttypes:Html;TextSummary "-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes" "-filefilters:-*.g.cs;-*Resources.Designer.cs;-*CSharpV.Analyzers.Resources.cs;-*CSharpV.CodeFixes.Resources.cs;-*\C-Sharp-V.StrykerTools\*"
 
 rem Both test projects run in the same session, so that a mutant counts as killed when the tests of either compiler kill it. Only the build for the most recent Roslyn is mutated, since it has all the code of the other one.
 rem Stryker does not support target framework aliases: MutationTest replaces them with regular target frameworks in the projects, which are restored again afterwards.
 set MutationTest=true
-dotnet stryker --test-project ".\Test\%TESTPROJECTNAME%\%TESTPROJECTNAME%.csproj" --test-project ".\Test\%CSHARPVTESTPROJECTNAME%\%CSHARPVTESTPROJECTNAME%.csproj" --config-file ".\Test\%TESTPROJECTNAME%\stryker-config.json" --configuration:%CONFIGURATION% --reporter progress --reporter html --reporter json --output ".\Test\%TESTPROJECTNAME%"
+dotnet stryker --test-project ".\Test\%TESTPROJECTNAME%\%TESTPROJECTNAME%.csproj" --test-project ".\Test\%CSHARPVTESTPROJECTNAME%\%CSHARPVTESTPROJECTNAME%.csproj" --config-file ".\Test\%TESTPROJECTNAME%\stryker-config.json" --configuration:%CONFIGURATION% --reporter progress --reporter html --reporter json  --reporter dashboard --dashboard-api-key "%CSHARPV_ANALYZER_STRYKER_TOKEN%" --version master --output ".\Test\%TESTPROJECTNAME%"
 set MutationTest=
 dotnet restore
 if exist .\Test\%TESTPROJECTNAME%\.gitignore del .\Test\%TESTPROJECTNAME%\.gitignore

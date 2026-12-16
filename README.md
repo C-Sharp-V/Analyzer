@@ -3,6 +3,7 @@
 [![Build status](https://ci.appveyor.com/api/projects/status/d6j74gsp9uisswu4?svg=true)](https://ci.appveyor.com/project/dlebansais/analyzer)
 [![codecov](https://codecov.io/gh/C-Sharp-V/Analyzer/graph/badge.svg?token=6J510PQDDF)](https://codecov.io/gh/C-Sharp-V/Analyzer)
 [![CodeFactor](https://www.codefactor.io/repository/github/c-sharp-v/analyzer/badge)](https://www.codefactor.io/repository/github/c-sharp-v/analyzer)
+[![Mutation testing badge](https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2FC-Sharp-V%2FAnalyzer%2Fmaster)](https://dashboard.stryker-mutator.io/reports/github.com/C-Sharp-V/Analyzer/master)
 [![NuGet](https://img.shields.io/nuget/v/C-Sharp-V.Analyzer.svg)](https://www.nuget.org/packages/C-Sharp-V.Analyzer)
 
 This analyzer enforces rules around the use of new documentation tags that C#V introduces, and reports verification errors in the IDE as a background check.

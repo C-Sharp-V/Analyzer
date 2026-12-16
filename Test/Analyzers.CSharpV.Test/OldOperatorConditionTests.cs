@@ -72,16 +72,16 @@ internal sealed class OldOperatorConditionTests
             AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestReportsOutParameterInOperand()
+    [TestCase("count == old count")]
+    [TestCase("count == old (count + 1)")]
+    public async Task TestReportsOutParameterInOperand(string condition)
     {
-        const string Condition = "count == old count";
-        const string Source = $$"""
+        string Source = $$"""
             namespace Sample;
 
             public static class Counter
             {
-                /// <postcondition {|#0:condition="{{Condition}}"|}>The count is valid.</postcondition>
+                /// <postcondition {|#0:condition="{{condition}}"|}>The count is valid.</postcondition>
                 public static void Get(out int count) => count = 0;
             }
             """;
@@ -89,7 +89,7 @@ internal sealed class OldOperatorConditionTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
             Source,
             isCSharpV: true,
-            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{Condition}' is not a valid condition")).ConfigureAwait(false);
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
     }
 
     [TestCase("Count == old Count + 1")]

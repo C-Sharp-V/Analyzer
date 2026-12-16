@@ -35,6 +35,31 @@ internal sealed class InvalidExceptionTypeTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'Exception' does not derive from 'ArgumentException'")).ConfigureAwait(false);
     }
 
+    // A regular comment between the documentation comment and the member does not hide the documentation.
+    [Test]
+    public async Task TestReportsTypeOfDocumentationBeforeComment()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <precondition condition="x is not null" {|#0:cref="Exception"|}>x must not be null.</precondition>
+                // The value is checked.
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'Exception' does not derive from 'ArgumentException'")).ConfigureAwait(false);
+    }
+
     // Without a core library that defines ArgumentException, the base type of the exception cannot be checked.
     [Test]
     public async Task TestIgnoresTypeWithoutArgumentException()
@@ -94,6 +119,34 @@ internal sealed class InvalidExceptionTypeTests
             {
                 /// <precondition condition="count >= 0" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
                 public static void ReadRecords(int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition exception type 'InvalidCountException' is less accessible than method 'ReadRecords'")).ConfigureAwait(false);
+    }
+
+    // A file-local type is not accessible in the other files of the assembly.
+    [Test]
+    public async Task TestReportsFileLocalType()
+    {
+        const string Source = """
+            using System;
+
+            namespace Sample;
+
+            file class InvalidCountException : ArgumentException
+            {
+            }
+
+            internal static class Records
+            {
+                /// <precondition condition="count >= 0" {|#0:cref="InvalidCountException"|}>The count must not be negative.</precondition>
+                internal static void ReadRecords(int count)
                 {
                 }
             }

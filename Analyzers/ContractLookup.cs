@@ -147,6 +147,7 @@ internal static class ContractLookup
 
         Debug.Assert(assembly.Name.Length > 0, "Roslyn never gives an assembly an empty name.");
 
+        // Stryker disable once Boolean : an assembly that the catalog doesn't have has no contract, so looking one up gives the same result as returning false.
         if (!ContractCatalog.TryGetAssemblyVersionList(assembly.Name, out ImmutableArray<Version> VersionList))
             return false;
 

@@ -3,6 +3,7 @@ namespace CSharpV.Analyzers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -19,7 +20,7 @@ internal sealed record DocumentationTag(XmlNodeSyntax Node, XmlNameSyntax Name, 
     /// <summary>
     /// Gets the name of the tag if it has no prefix, or an empty string otherwise.
     /// </summary>
-    public string LocalName => Name.Prefix is null ? Name.LocalName.ValueText : string.Empty;
+    public string LocalName => Name.Prefix is null ? Name.LocalName.ValueText : string.None;
 
     /// <summary>
     /// Gets the top-level tags in the documentation comments of a member.

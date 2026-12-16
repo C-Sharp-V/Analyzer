@@ -32,6 +32,49 @@ internal sealed class InvalidPreconditionConditionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'x is whatever' is not a valid condition")).ConfigureAwait(false);
     }
 
+    // A precondition describes the state before the call, when there is no result yet.
+    [Test]
+    public async Task TestReportsResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <precondition {|#0:condition="result.Length > 0"|} cref="System.ArgumentException">The result is not empty.</precondition>
+                public static string Get() => "name";
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'result.Length > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestReportsInstanceMemberInStaticMethod()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Counter
+            {
+                public int Count { get; set; }
+
+                /// <precondition {|#0:condition="Count > 0"|} cref="System.ArgumentException">The count is positive.</precondition>
+                public static void Check()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Precondition 'Count > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsSideEffect()
     {

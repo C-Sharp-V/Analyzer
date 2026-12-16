@@ -51,6 +51,7 @@ public sealed class UnthrownExceptionAnalyzer : DiagnosticAnalyzer
     {
         List<ExceptionTag> TagList = [.. ExceptionTag.GetTags(context.Node, context.SemanticModel, context.CancellationToken).Where(tag => IsChecked(tag, types))];
 
+        // Stryker disable once Statement : without exception tags to check, the loops below report nothing, so the return only saves that work.
         if (TagList.Count == 0)
             return;
 

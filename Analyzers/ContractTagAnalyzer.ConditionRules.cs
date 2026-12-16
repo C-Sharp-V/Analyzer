@@ -1,7 +1,6 @@
 namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -14,10 +13,6 @@ using Microsoft.CodeAnalysis.Operations;
 /// </content>
 public sealed partial class ContractTagAnalyzer
 {
-    // In a postcondition, an out parameter and the structure that a constructor creates are assigned, but the compiler sees them at the beginning of the body: an unassigned out parameter (CS0269), a field of it (CS0170),
-    // and, before C# 11, the structure (CS0188), an auto-property of it (CS9014) and a field of it (CS9015).
-    private static readonly ImmutableHashSet<string> UnassignedStateIds = ["CS0269", "CS0170", "CS0188", "CS9014", "CS9015"];
-
     private static bool IsValidCondition(SemanticModel model, ContractCondition condition, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
         // ! The expression is the initializer of the local declaration that BindConditions puts in the body of the method, the constructor or the synthetic method where the condition is bound.
@@ -79,7 +74,31 @@ public sealed partial class ContractTagAnalyzer
         // The default severity is used because the options of the project can promote a warning to an error.
         return model.GetDiagnostics(Statement.Span, cancellationToken).Any(diagnostic =>
             diagnostic.DefaultSeverity == DiagnosticSeverity.Error &&
-            !(isPostcondition && UnassignedStateIds.Contains(diagnostic.Id)));
+            !(isPostcondition && IsUnassignedStateOnEntry(model, diagnostic, cancellationToken)));
+    }
+
+    // The out parameters and the structure that a constructor creates are assigned when a postcondition is checked, but not a local declared in the condition, such as a pattern variable.
+    // Other variables, such as parameters that are not out and range variables, are always assigned.
+    private static bool IsUnassignedStateOnEntry(SemanticModel model, Diagnostic diagnostic, CancellationToken cancellationToken)
+    {
+        if (!UnassignedStateIds.Contains(diagnostic.Id))
+            return false;
+
+        SyntaxNode Node = model.SyntaxTree.GetRoot(cancellationToken).FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
+        ISymbol? Variable = model.GetSymbolInfo(GetAccessedVariable(Node), cancellationToken).Symbol;
+
+        return Variable is not ILocalSymbol;
+    }
+
+    // The compiler reports these errors on the variable, or on the whole member access whose leftmost part is the variable.
+    private static SyntaxNode GetAccessedVariable(SyntaxNode node)
+    {
+        SyntaxNode Current = node;
+
+        while (Current is MemberAccessExpressionSyntax Access)
+            Current = Access.Expression;
+
+        return Current;
     }
 
     private static bool HasSideEffect(SyntaxNode node) => node switch
@@ -128,10 +147,15 @@ public sealed partial class ContractTagAnalyzer
     {
         ITypeSymbol Type => IsTypeAccessibleToClients(Type, method),
         IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction } => true,
-        IMethodSymbol Method => IsMemberAccessibleToClients(Method.ReducedFrom ?? Method, method) && Method.TypeArguments.All(type => IsTypeAccessibleToClients(type, method)),
+        IMethodSymbol Method => IsMethodAccessibleToClients(Method, method) && Method.TypeArguments.All(type => IsTypeAccessibleToClients(type, method)),
         IFieldSymbol or IPropertySymbol or IEventSymbol => IsMemberAccessibleToClients(symbol, method),
         _ => true,
     };
+
+    // An extension method called as an instance method is checked as it is declared.
+    // Stryker disable once NullCoalescing : a reduced extension method has the same accessibility and containing type as the method it is reduced from.
+    private static bool IsMethodAccessibleToClients(IMethodSymbol member, IMethodSymbol method)
+        => IsMemberAccessibleToClients(member.ReducedFrom ?? member, method);
 
     private static bool IsMemberAccessibleToClients(ISymbol member, IMethodSymbol method)
         => member.ContainingType is { IsAnonymousType: true } || AccessibilityHelper.IsAtLeastAsAccessible(member, method);

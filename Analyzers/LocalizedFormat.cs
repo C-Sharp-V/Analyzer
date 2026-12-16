@@ -31,5 +31,5 @@ internal sealed class LocalizedFormat(string name, params object[] formatArgumen
 
     /// <inheritdoc/>
     protected override int GetHash()
-        => formatArguments.Aggregate(StringComparer.Ordinal.GetHashCode(name), (hash, argument) => unchecked((hash * 31) + argument.GetHashCode()));
+        => formatArguments.Aggregate(StringComparer.Ordinal.GetHashCode(name), (hash, argument) => (hash, argument).GetHashCode());
 }

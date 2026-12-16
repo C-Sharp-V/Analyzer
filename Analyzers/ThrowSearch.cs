@@ -70,7 +70,8 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
         if (method is null)
             return true;
 
-        IMethodSymbol Target = (method.ReducedFrom ?? method).OriginalDefinition;
+        // Operations and the semantic model give an extension method in its static form, never reduced.
+        IMethodSymbol Target = method.OriginalDefinition;
 
         return IsPrivate(Target)
             ? CanPrivateMemberThrow(Target, depth)
@@ -129,12 +130,12 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
         return CanThrow(RootList, depth + 1);
     }
 
+    // A declaration without a body is that of an extern member or of a partial definition. Any other declaration is walked whole, since the walker skips local functions only below the root.
     private static SyntaxNode? GetBodyRoot(SyntaxNode declaration)
-    {
-        return declaration is BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } ? null :
-               declaration is BaseMethodDeclarationSyntax or ArrowExpressionClauseSyntax ? declaration :
-               declaration is AccessorDeclarationSyntax { Body: null, ExpressionBody: null } ? null :
-               declaration is LocalFunctionStatementSyntax LocalFunction ? (SyntaxNode?)LocalFunction.Body ?? LocalFunction.ExpressionBody :
-               declaration;
-    }
+        => IsWithoutBody(declaration) ? null : declaration;
+
+    private static bool IsWithoutBody(SyntaxNode declaration)
+        => declaration is BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } or
+                          AccessorDeclarationSyntax { Body: null, ExpressionBody: null } or
+                          LocalFunctionStatementSyntax { Body: null, ExpressionBody: null };
 }

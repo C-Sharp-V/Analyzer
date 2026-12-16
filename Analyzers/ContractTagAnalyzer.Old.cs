@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -44,14 +45,18 @@ public sealed partial class ContractTagAnalyzer
            (symbol is ILocalSymbol or IParameterSymbol or IRangeVariableSymbol &&
             symbol.DeclaringSyntaxReferences.Any(reference => reference.SyntaxTree == expression.SyntaxTree && expression.Span.Contains(reference.Span) && !operand.Span.Contains(reference.Span)));
 
-    // A partial definition has no body, and is an iterator if its implementation is.
+    // A partial definition has no body, and is an iterator if its implementation is. Since Roslyn 5.12, the definition says so itself.
     private static bool IsIterator(IMethodSymbol method)
+#if ROSLYN_5_12
+        => method.IsIterator;
+#else
         => (method.PartialImplementationPart ?? method).IsIterator;
+#endif
 
     private static void ReportSameOldValues(SemanticModelAnalysisContext context, SemanticModel model, ContractCondition condition, ExpressionSyntax boundExpression, bool isIterator)
     {
         // The parameters of the code member are those of the method where the condition is bound, which encloses the declaration of the condition.
-        int DeclarationStart = boundExpression.Ancestors().OfType<LocalDeclarationStatementSyntax>().Select(statement => statement.SpanStart).FirstOrDefault();
+        int DeclarationStart = boundExpression.Ancestors().OfType<LocalDeclarationStatementSyntax>().Select(statement => statement.SpanStart).FirstItem();
         ISymbol? BoundMethod = model.GetEnclosingSymbol(DeclarationStart, context.CancellationToken);
 
         // Replacing result does not change the operators, so those of the bound expression are in the same order as those of the condition as written, whose text the message shows.

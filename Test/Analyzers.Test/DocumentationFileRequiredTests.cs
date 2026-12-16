@@ -57,6 +57,21 @@ internal sealed class DocumentationFileRequiredTests
         Assert.That(DiagnosticList, Is.Empty);
     }
 
+    // The property that the C#V compiler sets is ignored if its value is not true.
+    [Test]
+    public async Task TestNotReportedWithPropertySetToFalse()
+    {
+        SyntaxTree Tree = CSharpSyntaxTree.ParseText(Source, new CSharpParseOptions(documentationMode: DocumentationMode.None));
+        CSharpCompilation Compilation = CSharpCompilation.Create("Sample", syntaxTrees: [Tree], references: [], new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        DictionaryOptions GlobalOptions = new(new Dictionary<string, string>(StringComparer.Ordinal) { ["build_property.build_with_csharpv"] = "false" });
+        AnalyzerOptions Options = new([], new GlobalOptionsProvider(GlobalOptions));
+        CompilationWithAnalyzers WithAnalyzers = Compilation.WithAnalyzers([new DocumentationModeAnalyzer()], Options);
+
+        ImmutableArray<Diagnostic> DiagnosticList = await WithAnalyzers.GetAnalyzerDiagnosticsAsync().ConfigureAwait(false);
+
+        Assert.That(DiagnosticList, Is.Empty);
+    }
+
     [TestCase(DocumentationMode.None)]
     [TestCase(DocumentationMode.Parse)]
     [TestCase(DocumentationMode.Diagnose)]

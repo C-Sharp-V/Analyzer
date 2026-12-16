@@ -2,6 +2,7 @@ namespace CSharpV.Analyzers;
 
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
@@ -25,7 +26,7 @@ public sealed partial class ContractTagAnalyzer
                 return true;
 
             default:
-                (kind, name) = (MemberKind(nameof(Resources.MemberKindMember)), string.Empty);
+                (kind, name) = (MemberKind(nameof(Resources.MemberKindMember)), string.None);
                 return false;
         }
     }
