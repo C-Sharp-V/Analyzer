@@ -1195,6 +1195,62 @@ internal sealed class UnthrownExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
+    // A call to a private partial member targets its definition, and the code is in its implementation.
+    [TestCase("private partial int Count { get; }", "private partial int Count { get => throw new System.IO.IOException(); }", "_ = Count;")]
+    [TestCase("private partial event System.Action Changed;", "private partial event System.Action Changed { add => throw new System.IO.IOException(); remove { } }", "Changed += Run;")]
+    [TestCase("private partial Table();", "private partial Table() => throw new System.IO.IOException();", "_ = new Table();")]
+    public async Task TestIgnoresPrivatePartialMemberThatThrows(string definition, string implementation, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public partial class Table
+            {
+                {{definition}}
+
+                {{implementation}}
+
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("private partial int Count { get; }", "private partial int Count { get => 0; }", "_ = Count;")]
+    [TestCase("private partial event System.Action Changed;", "private partial event System.Action Changed { add { } remove { } }", "Changed += Run;")]
+    [TestCase("private partial Table();", "private partial Table() { }", "_ = new Table();")]
+    public async Task TestReportsPrivatePartialMemberThatDoesNotThrow(string definition, string implementation, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public partial class Table
+            {
+                {{definition}}
+
+                {{implementation}}
+
+                /// <summary>Runs.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsPrivateAutoProperty()
     {

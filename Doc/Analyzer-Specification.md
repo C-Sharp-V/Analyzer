@@ -494,7 +494,7 @@ It checks all `<exception>` documentation tags in a method and for each of them 
 + There is a call to a member that is not `private`. In this case:
   * The analyzer uses the contract catalog to find the member contract, and uses its effective contract, as specified in the [Effective Contracts](#effective-contracts) section. If the contract is found and the `ThrowBehavior` member of its effective contract is `ThrowBehavior.NoThrow`, the member can only throw the exceptions of the preconditions of its effective contract: if the exception is not one of them, the analyzer assumes the member cannot throw it.
   * Otherwise, the member could throw the exception, and that's all we need to know. This includes an effective contract whose `ThrowBehavior` member is `ThrowBehavior.Unspecified` or `ThrowBehavior.MayThrow`, since its list of exceptions is not necessarily exhaustive, as stated in the [Data Model][data-model-spec].
-+ There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively).
++ There is a call to a `private` member and we can prove it can throw it (the diagnostic then checks members recursively). The code of a partial method, property, indexer, event or constructor is that of its implementation.
 + The method contains a `throw` statement or expression, or other elements that can throw it:
   * Division and remainder (`/`, `%`, `/=`, `%=`) with an integral or `decimal` divisor (`DivideByZeroException`), unless the divisor is a constant other than zero. Floating-point division does not throw.
   * Arithmetic and explicit numeric conversions in a checked context: a `checked` expression or statement, or the whole project when `CheckForOverflowUnderflow` is set (`OverflowException`).
