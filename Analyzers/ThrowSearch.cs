@@ -2,7 +2,6 @@ namespace CSharpV.Analyzers;
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Threading;
 using CSharpV.Models;
 using Microsoft.CodeAnalysis;
@@ -36,8 +35,12 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
     private bool CanThrow(IEnumerable<SyntaxNode> roots, int depth)
     {
         foreach (SyntaxNode Root in roots)
-            if (models.GetModel(Root.SyntaxTree).GetOperation(Root, cancellationToken) is IOperation Operation && CanThrow(Operation, depth))
+        {
+            // ! Each root binds to an operation, an invalid one if the code has errors.
+            IOperation Operation = models.GetModel(Root.SyntaxTree).GetOperation(Root, cancellationToken)!;
+            if (CanThrow(Operation, depth))
                 return true;
+        }
 
         return false;
     }
@@ -109,30 +112,29 @@ internal sealed partial class ThrowSearch(SemanticModelProvider models, KnownTyp
         if (depth >= MaxDepth || !VisitedSet.Add(method))
             return false;
 
+        // A call to a partial member targets its definition, and the code is in its implementation.
+        IMethodSymbol CodeMethod = method.PartialImplementationPart ?? method;
         List<SyntaxNode> RootList = [];
 
-        foreach (SyntaxReference Reference in method.DeclaringSyntaxReferences)
+        foreach (SyntaxReference Reference in CodeMethod.DeclaringSyntaxReferences)
         {
             SyntaxNode Declaration = Reference.GetSyntax(cancellationToken);
 
-            if (GetBodyRoot(method, Declaration) is SyntaxNode Root)
+            if (GetBodyRoot(Declaration) is SyntaxNode Root)
                 RootList.Add(Root);
-            else if (method.IsExtern)
+            else if (CodeMethod.IsExtern)
                 return true;
         }
 
         return CanThrow(RootList, depth + 1);
     }
 
-    private SyntaxNode? GetBodyRoot(IMethodSymbol method, SyntaxNode declaration) => declaration switch
+    private static SyntaxNode? GetBodyRoot(SyntaxNode declaration)
     {
-        BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } when method.PartialImplementationPart is IMethodSymbol Implementation
-            => Implementation.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken),
-        BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } => null,
-        BaseMethodDeclarationSyntax or ArrowExpressionClauseSyntax => declaration,
-        AccessorDeclarationSyntax { Body: null, ExpressionBody: null } => null,
-        AccessorDeclarationSyntax => declaration,
-        LocalFunctionStatementSyntax LocalFunction => (SyntaxNode?)LocalFunction.Body ?? LocalFunction.ExpressionBody,
-        _ => null,
-    };
+        return declaration is BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null } ? null :
+               declaration is BaseMethodDeclarationSyntax or ArrowExpressionClauseSyntax ? declaration :
+               declaration is AccessorDeclarationSyntax { Body: null, ExpressionBody: null } ? null :
+               declaration is LocalFunctionStatementSyntax LocalFunction ? (SyntaxNode?)LocalFunction.Body ?? LocalFunction.ExpressionBody :
+               declaration;
+    }
 }

@@ -123,7 +123,10 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
 
     private static DocumentedMember? CreateForMethod(BaseMethodDeclarationSyntax declaration, CodeMemberKind kind, string name, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (model.GetDeclaredSymbol(declaration, cancellationToken) is not IMethodSymbol Symbol || Symbol.MethodKind == MethodKind.StaticConstructor)
+        // ! The declared symbol of a method or constructor declaration is never null, even outside a type.
+        IMethodSymbol Symbol = model.GetDeclaredSymbol(declaration, cancellationToken)!;
+
+        if (Symbol.MethodKind == MethodKind.StaticConstructor)
             return null;
 
         CodeMember Member = new(kind, Symbol, name, IsOfIndexer: false, declaration);
@@ -134,11 +137,11 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
     // The documentation comment of a type with a primary constructor documents that constructor.
     private static DocumentedMember? CreateForType(TypeDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol Type ||
-            GetPrimaryConstructor(Type, cancellationToken) is not IMethodSymbol Constructor)
-        {
+        // ! The declared symbol of a type declaration is never null, even in an invalid place.
+        INamedTypeSymbol Type = model.GetDeclaredSymbol(declaration, cancellationToken)!;
+
+        if (GetPrimaryConstructor(Type, cancellationToken) is not IMethodSymbol Constructor)
             return null;
-        }
 
         CodeMember Member = new(CodeMemberKind.Constructor, Constructor, Type.Name, IsOfIndexer: false, declaration);
 

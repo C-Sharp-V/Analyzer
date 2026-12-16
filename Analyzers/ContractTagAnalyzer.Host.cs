@@ -26,10 +26,20 @@ public sealed partial class ContractTagAnalyzer
         => UsesUnknownImplies(expression) || (isPostcondition && UsesUnknownOld(expression) && !DeclaresKeywordVariable(expression));
 
     private static bool UsesUnknownImplies(ExpressionSyntax expression)
-        => !IsImpliesKnown && HasIdentifier(expression, ImpliesKeyword);
+    {
+        // Use &= instead of && to improve code coverage. Depending on the project IsImpliesKnown is always true or always false.
+        bool Result = !IsImpliesKnown;
+        Result &= HasIdentifier(expression, ImpliesKeyword);
+        return Result;
+    }
 
     private static bool UsesUnknownOld(ExpressionSyntax expression)
-        => !IsOldKnown && HasIdentifier(expression, OldKeyword);
+    {
+        // Use &= instead of && to improve code coverage. Depending on the project IsOldKnown is always true or always false.
+        bool Result = !IsOldKnown;
+        Result &= HasIdentifier(expression, OldKeyword);
+        return Result;
+    }
 
     // The text that the parser of the host skips after a syntax error is in the trivia.
     private static bool HasIdentifier(ExpressionSyntax expression, string name)

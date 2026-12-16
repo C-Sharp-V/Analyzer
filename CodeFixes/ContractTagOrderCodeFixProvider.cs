@@ -36,8 +36,8 @@ public sealed class ContractTagOrderCodeFixProvider : CodeFixProvider
     {
         Document Document = context.Document;
 
-        if (await Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false) is not SyntaxNode Root)
-            return;
+        // ! A C# document always has a syntax tree.
+        SyntaxNode Root = (await Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false))!;
 
         SourceText Text = await Document.GetTextAsync(context.CancellationToken).ConfigureAwait(false);
         ContractTagOrder Order = ContractTagOrder.Create(Document.Project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(Root.SyntaxTree));
@@ -46,11 +46,11 @@ public sealed class ContractTagOrderCodeFixProvider : CodeFixProvider
         {
             SyntaxNode Node = Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true);
 
-            if (Node.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>() is not DocumentationCommentTriviaSyntax Comment ||
-                Comment.ParentTrivia.Token.Parent?.FirstAncestorOrSelf<MemberDeclarationSyntax>() is not MemberDeclarationSyntax Member)
-            {
-                continue;
-            }
+            // ! The diagnostic is reported on the name of a tag in a documentation comment.
+            DocumentationCommentTriviaSyntax Comment = Node.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>()!;
+
+            // ! The analyzer only reports tags of documentation comments on members.
+            MemberDeclarationSyntax Member = Comment.ParentTrivia.Token.Parent!.FirstAncestorOrSelf<MemberDeclarationSyntax>()!;
 
             List<DocumentationTag> TagList = ContractTagOrder.GetOrderedTags(Member);
 

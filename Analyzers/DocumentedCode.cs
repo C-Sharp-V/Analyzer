@@ -115,8 +115,8 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
 
     private static DocumentedCode? CreateForType(MemberDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol Type)
-            return null;
+        // ! The declared symbol is never null for a member declaration.
+        INamedTypeSymbol Type = (INamedTypeSymbol)model.GetDeclaredSymbol(declaration, cancellationToken)!;
 
         List<TypeDeclarationSyntax> PrimaryDeclarationList = GetPrimaryConstructorDeclarations(Type, cancellationToken);
 

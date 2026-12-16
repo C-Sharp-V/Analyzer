@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using UnthrownExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UnthrownExceptionAnalyzer;
 
@@ -112,6 +113,30 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A structure has no base constructor to call.
+    [TestCase("struct")]
+    [TestCase("record struct")]
+    public async Task TestReportsStructPrimaryConstructorThatCannotThrow(string kind)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            /// <summary>A point.</summary>
+            /// <param name="x">The coordinate.</param>
+            /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+            public {{kind}} Point(int x)
+            {
+                /// <summary>Gets the coordinate.</summary>
+                public readonly int X => x;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Point' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
     [Test]
@@ -257,6 +282,30 @@ internal sealed class UnthrownExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Compute' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresExpressionBodiedLocalFunctionThatThrows()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                /// <exception cref="IOException">The file is invalid.</exception>
+                public static void Check()
+                {
+                    Validate();
+
+                    static void Validate() => throw new IOException("The file is empty.");
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
     [Test]
@@ -465,6 +514,30 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    // A throw; statement outside a catch clause rethrows an Exception.
+    [Test]
+    public async Task TestIgnoresRethrowOutsideCatchClause()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Reads a file.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Read()
+                {
+                    {|#0:throw|};
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0156").WithLocation(0)).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestIgnoresNonExhaustiveSwitchExpression()
     {
@@ -486,6 +559,30 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task TestReportsExhaustiveSwitchExpression()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Values
+            {
+                /// <summary>Gets the name of a value.</summary>
+                /// <exception {|#0:cref="System.InvalidOperationException"|}>The value is unknown.</exception>
+                public static string GetName(int value) => value switch
+                {
+                    0 => "zero",
+                    _ => "other",
+                };
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'GetName' documents 'InvalidOperationException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [TestCase("System.Collections.Generic.List<int> items", "foreach (int Item in items) { }")]
     [TestCase("System.IDisposable resource", "using (resource) { }")]
     [TestCase("System.IO.Stream stream", "using System.IO.Stream Local = stream;")]
@@ -498,6 +595,7 @@ internal sealed class UnthrownExceptionTests
     [TestCase("System.Action action", "action.Invoke();")]
     [TestCase("dynamic value", "value.Run();")]
     [TestCase("int value", "_ = new System.Text.StringBuilder();")]
+    [TestCase("int value", "_ = (1, null) == (1, null);")]
     [TestCase("System.AppDomain domain", "domain.ProcessExit += (sender, args) => { };")]
     [TestCase("System.Numerics.BigInteger value", "_ = value + value;")]
     [TestCase("System.Numerics.BigInteger value", "value++;")]
@@ -604,15 +702,16 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestIgnoresTypeInitializer()
+    [TestCase("public static readonly int Limit = int.Parse(\"10\");")]
+    [TestCase("public static int Limit { get; } = int.Parse(\"10\");")]
+    public async Task TestIgnoresTypeInitializer(string declaration)
     {
-        const string Source = """
+        string Source = $$"""
             namespace Sample;
 
             public static class Settings
             {
-                public static readonly int Limit = int.Parse("10");
+                {{declaration}}
             }
 
             public static class Calls
@@ -737,6 +836,29 @@ internal sealed class UnthrownExceptionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task TestIgnoresPrimaryConstructorWithImplicitBaseConstructorThatThrows()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public class Base
+            {
+                private Base() => throw new System.IO.IOException();
+
+                /// <summary>A derived type.</summary>
+                /// <param name="name">The name.</param>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public class Derived(string name) : Base
+                {
+                    public string Name => name;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
     // A primary constructor without a base call calls the base constructor that the compiler would choose without arguments.
     [TestCase("private Base(int count = 0) => throw new System.IO.IOException(); private Base() { }")]
     [TestCase("private Base(params int[] items) => throw new System.IO.IOException(); private Base(int count = 0) { }")]
@@ -792,12 +914,47 @@ internal sealed class UnthrownExceptionTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    // The implicit base constructor is the one without parameters, or whose parameters are all optional or params, and its body is analyzed when it is private.
+    [TestCase("private Base(int count) => throw new System.IO.IOException(); private Base() { }")]
+    [TestCase("private Base(int count = 0) { }")]
+    [TestCase("private Base(params int[] items) { }")]
+    [TestCase("private Base() { } private Base(int count = 0) => throw new System.IO.IOException();")]
+    public async Task TestReportsImplicitBaseConstructorThatCannotThrow(string constructors)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Base
+            {
+                {{constructors}}
+
+                public class Derived : Base
+                {
+                    /// <summary>Initializes a new instance of the <see cref="Derived"/> class.</summary>
+                    /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                    public Derived()
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Derived' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
     [TestCase("System.DivideByZeroException", "int value", "value /= value;")]
     [TestCase("System.OverflowException", "int count", "_ = new int[count];")]
     [TestCase("System.ArrayTypeMismatchException", "object[] items", "items[0] = string.Empty;")]
     [TestCase("System.OverflowException", "decimal value", "value++;")]
     [TestCase("System.InvalidOperationException", "int? value", "_ = (int)value;")]
     [TestCase("System.InvalidCastException", "object[] items", "foreach (string Item in items) { }")]
+    [TestCase("System.InvalidCastException", "object[] items", "foreach (int Item in items) { }")]
+    [TestCase("System.OverflowException", "int value", "_ = checked(-value);")]
+    [TestCase("System.DivideByZeroException", "decimal value", "_ = value / value;")]
+    [TestCase("System.OverflowException", "double value", "_ = (decimal)value;")]
     public async Task TestIgnoresExceptionOfOperation(string exception, string parameter, string statement)
     {
         string Source = $$"""
@@ -815,6 +972,58 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // The target of the conversion is a type parameter, not a named type.
+    [Test]
+    public async Task TestIgnoresNullableConversionToTypeParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Operations
+            {
+                /// <summary>Gets a value.</summary>
+                /// <exception cref="System.InvalidOperationException">The value is missing.</exception>
+                public static T Run<T>(T? value)
+                    where T : struct
+                    => (T)value;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A static field or property without an initializer, a constant and a static method need no type initializer.
+    [Test]
+    public async Task TestReportsTypeWithoutTypeInitializer()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Settings
+            {
+                public const int Limit = 10;
+
+                public static int Count;
+
+                public static int Total { get; set; }
+
+                public static void Reset() => Count = 0;
+            }
+
+            public static class Calls
+            {
+                /// <summary>Gets the count.</summary>
+                /// <exception {|#0:cref="System.TypeInitializationException"|}>The settings are invalid.</exception>
+                public static int Run() => Settings.Count;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'TypeInitializationException', which it cannot throw")).ConfigureAwait(false);
     }
 
     [Test]
@@ -977,6 +1186,62 @@ internal sealed class UnthrownExceptionTests
                 public static void Run() => Validate();
 
                 static partial void Validate();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
+
+    // A call to a private partial member targets its definition, and the code is in its implementation.
+    [TestCase("private partial int Count { get; }", "private partial int Count { get => throw new System.IO.IOException(); }", "_ = Count;")]
+    [TestCase("private partial event System.Action Changed;", "private partial event System.Action Changed { add => throw new System.IO.IOException(); remove { } }", "Changed += Run;")]
+    [TestCase("private partial Table();", "private partial Table() => throw new System.IO.IOException();", "_ = new Table();")]
+    public async Task TestIgnoresPrivatePartialMemberThatThrows(string definition, string implementation, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public partial class Table
+            {
+                {{definition}}
+
+                {{implementation}}
+
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    [TestCase("private partial int Count { get; }", "private partial int Count { get => 0; }", "_ = Count;")]
+    [TestCase("private partial event System.Action Changed;", "private partial event System.Action Changed { add { } remove { } }", "Changed += Run;")]
+    [TestCase("private partial Table();", "private partial Table() { }", "_ = new Table();")]
+    public async Task TestReportsPrivatePartialMemberThatDoesNotThrow(string definition, string implementation, string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public partial class Table
+            {
+                {{definition}}
+
+                {{implementation}}
+
+                /// <summary>Runs.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
             }
             """;
 
@@ -1662,5 +1927,138 @@ internal sealed class UnthrownExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A property outside a type is invalid (CS0116), and is not analyzed.
+    [Test]
+    public async Task TestIgnoresPropertyOutsideType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>Gets the count.</summary>
+            /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+            public int {|#0:Count|} => 1;
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0116").WithLocation(0)).ConfigureAwait(false);
+    }
+
+    // A constructor outside a type is invalid, and Roslyn declares it in a type of its own, whose declaration is the namespace.
+    [Test]
+    public async Task TestReportsConstructorOutsideType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>Initializes a new instance.</summary>
+            /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+            public {|#1:Reader|}()
+            {
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Constructor 'Reader' documents 'IOException', which it cannot throw"),
+            DiagnosticResult.CompilerError("CS0116").WithLocation(1),
+            DiagnosticResult.CompilerError("CS1520").WithLocation(1)).ConfigureAwait(false);
+    }
+
+    // In invalid code, an operand such as a method group has no type: the operation calls nothing and throws nothing.
+    [TestCase("foreach (int Item in {|#1:5|}) { }", "CS1579")]
+    [TestCase("_ = {|#1:Run + 1|};", "CS0019")]
+    [TestCase("_ = {|#1:1 / Run|};", "CS0019")]
+    public async Task TestReportsInvalidOperation(string statement, string errorId)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Runs a statement.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public static void Run()
+                {
+                    {{statement}}
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw"),
+            DiagnosticResult.CompilerError(errorId).WithLocation(1)).ConfigureAwait(false);
+    }
+
+    // A resource without a type, in invalid code, has no known Dispose method.
+    [Test]
+    public async Task TestIgnoresUsingWithoutType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Runs a statement.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run()
+                {
+                    using ({|#0:Run|})
+                    {
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS1674").WithLocation(0)).ConfigureAwait(false);
+    }
+
+    // An awaiter without an IsCompleted property is invalid, and its other members are still calls.
+    [Test]
+    public async Task TestIgnoresAwaitWithoutIsCompleted()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public sealed class Awaiter : System.Runtime.CompilerServices.INotifyCompletion
+            {
+                public void OnCompleted(System.Action continuation)
+                {
+                }
+
+                public void GetResult()
+                {
+                }
+            }
+
+            public sealed class Awaitable
+            {
+                public Awaiter GetAwaiter() => new();
+            }
+
+            public static class Calls
+            {
+                /// <summary>Awaits a value.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static async System.Threading.Tasks.Task Run(Awaitable value)
+                {
+                    {|#0:await value|};
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0117").WithLocation(0)).ConfigureAwait(false);
     }
 }

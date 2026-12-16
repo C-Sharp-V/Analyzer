@@ -165,10 +165,12 @@ internal sealed class UndocumentedExceptionTests
         await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
-    [Test]
-    public async Task TestIgnoresCaughtThrow()
+    // A clause without a declaration catches every exception.
+    [TestCase("catch (IOException)")]
+    [TestCase("catch")]
+    public async Task TestIgnoresCaughtThrow(string catchClause)
     {
-        const string Source = """
+        string Source = $$"""
             using System.IO;
 
             namespace Sample;
@@ -185,7 +187,7 @@ internal sealed class UndocumentedExceptionTests
 
                         return true;
                     }
-                    catch (IOException)
+                    {{catchClause}}
                     {
                         return false;
                     }
@@ -289,6 +291,42 @@ internal sealed class UndocumentedExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // A clause whose type does not bind, such as a namespace, catches nothing.
+    [Test]
+    public async Task TestReportsExceptionCaughtByInvalidType()
+    {
+        const string Source = """
+            using System.IO;
+
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Checks a file.</summary>
+                public static bool Check(string path)
+                {
+                    try
+                    {
+                        if (!File.Exists(path))
+                            {|#0:throw new IOException("The file does not exist.");|}
+
+                        return true;
+                    }
+                    catch ({|#1:System.IO|})
+                    {
+                        return false;
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Check' may throw 'IOException', which is not documented"),
+            DiagnosticResult.CompilerError("CS0118").WithLocation(1)).ConfigureAwait(false);
     }
 
     [Test]
@@ -631,6 +669,26 @@ internal sealed class UndocumentedExceptionTests
             Source,
             isCSharpV: false,
             AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Fail' may throw 'IOException', which is not documented")).ConfigureAwait(false);
+    }
+
+    // A type parameter without a class constraint cannot be thrown, and its effective class is Exception.
+    [Test]
+    public async Task TestIgnoresThrowOfUnconstrainedTypeParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Files
+            {
+                /// <summary>Fails with an error.</summary>
+                public static void Fail<T>(T error) => throw {|#0:error|};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0029").WithLocation(0).WithArguments("T", "System.Exception")).ConfigureAwait(false);
     }
 
     [Test]
@@ -996,5 +1054,22 @@ internal sealed class UndocumentedExceptionTests
             """;
 
         await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(Source, new ReferenceAssemblies("none"), isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A property outside a type is invalid (CS0116), and is not analyzed.
+    [Test]
+    public async Task TestIgnoresPropertyOutsideType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>Gets the count.</summary>
+            public int {|#0:Count|} => throw new System.IO.IOException();
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UndocumentedExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0116").WithLocation(0)).ConfigureAwait(false);
     }
 }

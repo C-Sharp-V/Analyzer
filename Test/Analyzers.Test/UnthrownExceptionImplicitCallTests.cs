@@ -3,6 +3,7 @@ extern alias Analyzers;
 namespace CSharpV.Analyzers.Test;
 
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using UnthrownExceptionAnalyzer = Analyzers::CSharpV.Analyzers.UnthrownExceptionAnalyzer;
 
@@ -192,6 +193,231 @@ internal sealed class UnthrownExceptionImplicitCallTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
     }
 
+    // Locking on a System.Threading.Lock calls its EnterScope method and disposes the scope, which the catalog does not describe.
+    [Test]
+    public async Task TestIgnoresLockOnLockType()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Runs in a lock.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run(System.Threading.Lock gate)
+                {
+                    lock (gate) { }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, ReferenceAssemblies.Net.Net90, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // Locking on a value whose type is not a named type uses Monitor.
+    [Test]
+    public async Task TestIgnoresLockOnTypeParameter()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Calls
+            {
+                /// <summary>Runs in a lock.</summary>
+                /// <exception cref="System.IO.IOException">The file is invalid.</exception>
+                public static void Run<T>(T gate)
+                    where T : class
+                {
+                    lock (gate) { }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // A Lock type without an EnterScope method is a call with no known target.
+    [Test]
+    public async Task TestIgnoresLockOnLockTypeWithoutEnterScope()
+    {
+        const string Source = """
+            namespace System
+            {
+                public class Object
+                {
+                }
+
+                public abstract class ValueType
+                {
+                }
+
+                public struct Void
+                {
+                }
+
+                public class Exception
+                {
+                }
+            }
+
+            namespace System.Threading
+            {
+                public sealed class Lock
+                {
+                }
+            }
+
+            namespace Sample
+            {
+                public class InvalidFileException : System.Exception
+                {
+                }
+
+                public static class Calls
+                {
+                    /// <summary>Runs in a lock.</summary>
+                    /// <exception cref="InvalidFileException">The file is invalid.</exception>
+                    public static void Run(System.Threading.Lock gate)
+                    {
+                        lock ({|#0:gate|}) { }
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            new ReferenceAssemblies("none"),
+            isCSharpV: false,
+            DiagnosticResult.CompilerError("CS0656").WithLocation(0).WithArguments("System.Threading.Lock", "EnterScope")).ConfigureAwait(false);
+    }
+
+    // Without Monitor, a lock is a call with no known target.
+    [Test]
+    public async Task TestIgnoresLockWithoutMonitor()
+    {
+        const string Source = """
+            namespace System
+            {
+                public class Object
+                {
+                }
+
+                public abstract class ValueType
+                {
+                }
+
+                public struct Void
+                {
+                }
+
+                public class Exception
+                {
+                }
+            }
+
+            namespace Sample
+            {
+                public class InvalidFileException : System.Exception
+                {
+                }
+
+                public static class Calls
+                {
+                    /// <summary>Runs in a lock.</summary>
+                    /// <exception cref="InvalidFileException">The file is invalid.</exception>
+                    public static void Run(object gate)
+                    {
+                        lock (gate) { }
+                    }
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, new ReferenceAssemblies("none"), isCSharpV: false).ConfigureAwait(false);
+    }
+
+    // Without IDisposable and IAsyncDisposable, a ref struct is disposed by its Dispose method.
+    [TestCase("", true)]
+    [TestCase("throw new InvalidFileException();", false)]
+    public async Task TestUsingWithoutDisposableInterface(string dispose, bool isReported)
+    {
+        string Source = $$"""
+            namespace System
+            {
+                public class Object
+                {
+                }
+
+                public abstract class ValueType
+                {
+                }
+
+                public struct Void
+                {
+                }
+
+                public class Exception
+                {
+                }
+            }
+
+            namespace Sample
+            {
+                public class InvalidFileException : System.Exception
+                {
+                }
+
+                public ref struct Resource
+                {
+                    private void Dispose() { {{dispose}} }
+
+                    private static Resource Create() => default;
+
+                    /// <summary>Uses a resource.</summary>
+                    /// <exception {|#0:cref="InvalidFileException"|}>The file is invalid.</exception>
+                    public static void Run()
+                    {
+                        using (Create()) { }
+                    }
+                }
+            }
+            """;
+
+        DiagnosticResult[] ExpectedList = isReported ? [AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'InvalidFileException', which it cannot throw")] : [];
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, new ReferenceAssemblies("none"), isCSharpV: false, ExpectedList).ConfigureAwait(false);
+    }
+    // The accessors of a field-like event are declared by its variable and have no body.
+    [TestCase("Changed += Handle;")]
+    [TestCase("Changed -= Handle;")]
+    public async Task TestReportsPrivateFieldLikeEventAccessor(string statement)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public class Notifier
+            {
+                private event System.Action? Changed;
+
+                /// <summary>Subscribes to the event.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                public void Run()
+                {
+                    {{statement}}
+                }
+
+                private static void Handle()
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(
+            Source,
+            isCSharpV: false,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")).ConfigureAwait(false);
+    }
     [TestCase("int[] items", "int[] Copy = [.. items];")]
     [TestCase("(int, (string, bool)) pair", "_ = pair == pair;")]
     [TestCase("(int?, System.DayOfWeek) pair", "_ = pair != pair;")]
@@ -273,6 +499,9 @@ internal sealed class UnthrownExceptionImplicitCallTests
     [TestCase("IndexOutOfRangeException", "int index", "_ = buffer[3];")]
     [TestCase("ArgumentOutOfRangeException", "int index", "_ = ^1;")]
     [TestCase("InvalidCastException", "(string, int) pair", "(object, int) Copy = pair;")]
+    [TestCase("DivideByZeroException", "double value", "_ = value / value;")]
+    [TestCase("OverflowException", "int index", "_ = new int[2];")]
+    [TestCase("InvalidCastException", "string text", "_ = (object)text;")]
     public async Task TestReportsOperationThatDoesNotThrow(string exception, string parameter, string statement)
     {
         string Source = $$"""

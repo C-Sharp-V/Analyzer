@@ -31,14 +31,12 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
     {
         Document Document = context.Document;
 
-        if (await Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false) is not SyntaxNode Root)
-            return;
+        // ! A C# document always has a syntax tree.
+        SyntaxNode Root = (await Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false))!;
 
         foreach (Diagnostic Diagnostic in context.Diagnostics)
         {
-            if (Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true) is not XmlCrefAttributeSyntax Attribute)
-                continue;
-
+            XmlCrefAttributeSyntax Attribute = (XmlCrefAttributeSyntax)Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true);
             TextChange[] ChangeList = GetChanges(Attribute);
 
             if (ChangeList.Length == 0)
@@ -61,21 +59,36 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
     }
 
     // An element without its end tag extends to the end of the comment, so it cannot be converted.
-    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute) => attribute.Parent switch
+    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute)
     {
-        XmlElementStartTagSyntax { Parent: XmlElementSyntax { EndTag.IsMissing: false } Element } =>
-        [
-            new TextChange(Element.StartTag.Name.Span, ContractTag.PreconditionName),
-            .. GetConditionChanges(attribute, Element.StartTag.Attributes),
-            new TextChange(Element.EndTag.Name.Span, ContractTag.PreconditionName),
-        ],
-        XmlEmptyElementSyntax EmptyElement =>
-        [
-            new TextChange(EmptyElement.Name.Span, ContractTag.PreconditionName),
-            .. GetConditionChanges(attribute, EmptyElement.Attributes),
-        ],
-        _ => [],
-    };
+        SyntaxNode? AttributeParent = attribute.Parent;
+        TextChange[] Result = [];
+
+        if (AttributeParent is XmlEmptyElementSyntax EmptyElement)
+        {
+            Result = [
+                     new TextChange(EmptyElement.Name.Span, ContractTag.PreconditionName),
+                     .. GetConditionChanges(attribute, EmptyElement.Attributes),
+                     ];
+        }
+
+        if (AttributeParent is XmlElementStartTagSyntax StartTag)
+        {
+            // ! The parent of a start tag is always the element that it starts.
+            XmlElementSyntax Element = (XmlElementSyntax)StartTag.Parent!;
+
+            if (!Element.EndTag.IsMissing)
+            {
+                Result = [
+                         new TextChange(Element.StartTag.Name.Span, ContractTag.PreconditionName),
+                         .. GetConditionChanges(attribute, Element.StartTag.Attributes),
+                         new TextChange(Element.EndTag.Name.Span, ContractTag.PreconditionName),
+                         ];
+            }
+        }
+
+        return Result;
+    }
 
     // The condition cannot be deduced from the exception tag, so it is left empty for the developer to write, unless the tag already has one.
     private static TextChange[] GetConditionChanges(XmlCrefAttributeSyntax attribute, SyntaxList<XmlAttributeSyntax> attributeList)

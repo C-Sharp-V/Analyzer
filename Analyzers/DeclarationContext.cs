@@ -28,6 +28,7 @@ internal sealed record DeclarationContext(SyntaxNode Node, SemanticModel Semanti
             context.SemanticModel.GetDeclaredSymbol(Constructor, context.CancellationToken) is IMethodSymbol Symbol)
         {
             // The definition is analyzed with its implementation, and not twice if a version of Roslyn runs the action on it.
+            // PartialImplementationPart is not null only if an obsolete API of Roslyn is used.
             if (Symbol.PartialImplementationPart is not null)
                 return;
 
