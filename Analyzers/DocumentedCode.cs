@@ -154,21 +154,27 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, Immut
             if (Reference.GetSyntax(cancellationToken) is not TypeDeclarationSyntax Declaration)
                 continue;
 
-            foreach (MemberDeclarationSyntax Member in Declaration.Members)
-            {
-                if (Member.Modifiers.Any(SyntaxKind.StaticKeyword) || Member.Modifiers.Any(SyntaxKind.ConstKeyword))
-                    continue;
+            foreach (SyntaxNode Initializer in GetInstanceInitializers(Declaration))
+                yield return Initializer;
+        }
+    }
 
-                if (Member is FieldDeclarationSyntax Field)
-                {
-                    foreach (VariableDeclaratorSyntax Variable in Field.Declaration.Variables)
-                        if (Variable.Initializer is not null)
-                            yield return Variable.Initializer;
-                }
-                else if (Member is PropertyDeclarationSyntax { Initializer: not null } Property)
-                {
-                    yield return Property.Initializer;
-                }
+    private static IEnumerable<SyntaxNode> GetInstanceInitializers(TypeDeclarationSyntax declaration)
+    {
+        foreach (MemberDeclarationSyntax Member in declaration.Members)
+        {
+            if (Member.Modifiers.Any(SyntaxKind.StaticKeyword) || Member.Modifiers.Any(SyntaxKind.ConstKeyword))
+                continue;
+
+            if (Member is FieldDeclarationSyntax Field)
+            {
+                foreach (VariableDeclaratorSyntax Variable in Field.Declaration.Variables)
+                    if (Variable.Initializer is not null)
+                        yield return Variable.Initializer;
+            }
+            else if (Member is PropertyDeclarationSyntax { Initializer: not null } Property)
+            {
+                yield return Property.Initializer;
             }
         }
     }

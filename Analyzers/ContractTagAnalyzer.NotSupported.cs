@@ -30,6 +30,34 @@ public sealed partial class ContractTagAnalyzer
         kind = MemberKind(nameof(Resources.MemberKindMember));
         name = model.GetDeclaredSymbol(member)?.Name ?? string.None;
 
+        if (member is RecordDeclarationSyntax Record)
+            (kind, name) = (MemberKind(Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? nameof(Resources.MemberKindRecordStruct) : nameof(Resources.MemberKindRecord)), Record.Identifier.ValueText);
+        else if (member is ClassDeclarationSyntax Class)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindClass)), Class.Identifier.ValueText);
+        else if (member is StructDeclarationSyntax Struct)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindStruct)), Struct.Identifier.ValueText);
+        else if (member is InterfaceDeclarationSyntax Interface)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindInterface)), Interface.Identifier.ValueText);
+        else if (member is EnumDeclarationSyntax Enum)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindEnum)), Enum.Identifier.ValueText);
+        else
+            GetOtherKindAndName(member, ref kind, ref name);
+    }
+
+    private static void GetOtherKindAndName(MemberDeclarationSyntax member, ref LocalizableString kind, ref string name)
+    {
+        if (member is DelegateDeclarationSyntax Delegate)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindDelegate)), Delegate.Identifier.ValueText);
+        else if (member is ExtensionBlockDeclarationSyntax Extension)
+            (kind, name) = (MemberKind(nameof(Resources.MemberKindExtensionBlock)), GetReceiverTypeName(Extension));
+        else if (UnionHelper.IsUnion(member))
+            kind = MemberKind(nameof(Resources.MemberKindUnion));
+        else
+            GetMemberKindAndName(member, ref kind, ref name);
+    }
+
+    private static void GetMemberKindAndName(MemberDeclarationSyntax member, ref LocalizableString kind, ref string name)
+    {
         if (member is MethodDeclarationSyntax Method)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Method.Identifier.ValueText);
         else if (member is ConstructorDeclarationSyntax Constructor)
@@ -40,7 +68,14 @@ public sealed partial class ContractTagAnalyzer
             (kind, name) = (MemberKind(nameof(Resources.MemberKindOperator)), Operator.OperatorToken.ValueText);
         else if (member is ConversionOperatorDeclarationSyntax Conversion)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindConversionOperator)), Conversion.Type.ToString());
-        else if (member is PropertyDeclarationSyntax Property)
+        else
+            GetDataMemberKindAndName(member, ref kind, ref name);
+    }
+
+    // A member that is none of these keeps the kind and the name it is given.
+    private static void GetDataMemberKindAndName(MemberDeclarationSyntax member, ref LocalizableString kind, ref string name)
+    {
+        if (member is PropertyDeclarationSyntax Property)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindProperty)), Property.Identifier.ValueText);
         else if (member is IndexerDeclarationSyntax Indexer)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindIndexer)), Indexer.ThisKeyword.ValueText);
@@ -52,22 +87,6 @@ public sealed partial class ContractTagAnalyzer
             (kind, name) = (MemberKind(nameof(Resources.MemberKindField)), GetFirstVariableName(Field.Declaration));
         else if (member is EnumMemberDeclarationSyntax EnumMember)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindEnumMember)), EnumMember.Identifier.ValueText);
-        else if (member is RecordDeclarationSyntax Record)
-            (kind, name) = (MemberKind(Record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) ? nameof(Resources.MemberKindRecordStruct) : nameof(Resources.MemberKindRecord)), Record.Identifier.ValueText);
-        else if (member is ClassDeclarationSyntax Class)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindClass)), Class.Identifier.ValueText);
-        else if (member is StructDeclarationSyntax Struct)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindStruct)), Struct.Identifier.ValueText);
-        else if (member is InterfaceDeclarationSyntax Interface)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindInterface)), Interface.Identifier.ValueText);
-        else if (member is EnumDeclarationSyntax Enum)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindEnum)), Enum.Identifier.ValueText);
-        else if (member is DelegateDeclarationSyntax Delegate)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindDelegate)), Delegate.Identifier.ValueText);
-        else if (member is ExtensionBlockDeclarationSyntax Extension)
-            (kind, name) = (MemberKind(nameof(Resources.MemberKindExtensionBlock)), GetReceiverTypeName(Extension));
-        else if (UnionHelper.IsUnion(member))
-            kind = MemberKind(nameof(Resources.MemberKindUnion));
     }
 
     private static LocalizableResourceString MemberKind(string resourceName)
