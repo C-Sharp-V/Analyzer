@@ -48,8 +48,10 @@ configuration:
   - Debug
 
 # The MSBuild of Visual Studio in the image is too old for this SDK. With dotnet build, the VSIX project is compiled, but the extension is not packaged.
+# On AppVeyor, the SDK makes source paths deterministic (/_/...), and the code coverage then finds no source file and reports nothing. The tests run on master only, so its builds keep the real paths.
 build_script:
-  - dotnet build %APPVEYOR_PROJECT_NAME%.slnx --no-restore -c %CONFIGURATION% -p:Platform=x64
+  - if '%APPVEYOR_REPO_BRANCH%' == 'master' dotnet build %APPVEYOR_PROJECT_NAME%.slnx --no-restore -c %CONFIGURATION% -p:Platform=x64 -p:DeterministicSourcePaths=false
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'master' dotnet build %APPVEYOR_PROJECT_NAME%.slnx --no-restore -c %CONFIGURATION% -p:Platform=x64
 
 # The packages are built by Package\Package.csproj (GeneratePackageOnBuild), whose PackageVersion gives the release tag.
 after_build:
@@ -67,7 +69,7 @@ before_test:
     printf "dotnet test --project Test\\Analyzers.Test --no-build -p:Platform=x64 -c %CONFIGURATION% -f roslyn5.12 --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.roslyn5.12.xml || exit /b 1\n" >> run-tests.bat
     printf "dotnet test --project Test\\Analyzers.CSharpV.Test --no-build -p:Platform=x64 -c %CONFIGURATION% --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.CSharpV.xml || exit /b 1\n" >> run-tests.bat
   - |-
-    printf ".\packages\CodecovUploader.%codecov_uploader_version%\Tools\Codecov.exe -f ""Coverage-Analyzers.roslyn5.3.xml"" ""Coverage-Analyzers.roslyn5.12.xml"" ""Coverage-Analyzers.CSharpV.xml""\n" > after-test.bat
+    printf ".\packages\CodecovUploader.%codecov_uploader_version%\Tools\Codecov.exe -f ""Coverage-Analyzers.roslyn5.3.xml"" -f ""Coverage-Analyzers.roslyn5.12.xml"" -f ""Coverage-Analyzers.CSharpV.xml""\n" > after-test.bat
     printf ".\packages\ReportGenerator.%report_generator_version%\Tools\Net8.0\ReportGenerator.exe ""-reports:Coverage-Analyzers.roslyn5.3.xml;Coverage-Analyzers.roslyn5.12.xml;Coverage-Analyzers.CSharpV.xml"" -targetdir:.\CoverageReports ""-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes"" ""-filefilters:-*.g.cs;-*Resources.Designer.cs;-*CSharpV.Analyzers.Resources.cs;-*CSharpV.CodeFixes.Resources.cs;-*\C-Sharp-V.StrykerTools\*"" -reporttypes:textsummary || exit /b 1\n" >> after-test.bat
 
 test_script:
