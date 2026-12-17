@@ -18,27 +18,10 @@ internal sealed partial class ThrowSearch
 
     private IEnumerable<ITypeSymbol> GetThrownTypes(IOperation operation)
     {
-        IEnumerable<INamedTypeSymbol?> TypeList = operation switch
-        {
-            IBinaryOperation Binary => GetArithmeticExceptions(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.IsChecked, Binary.OperatorMethod),
-            ICompoundAssignmentOperation Compound => GetArithmeticExceptions(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.IsChecked, Compound.OperatorMethod),
-            IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } Unary => IsConstant(Unary.Operand, value => value >= 0) ? [] : [types.ArgumentOutOfRange],
-            IUnaryOperation Unary => Unary.IsChecked ? [types.Overflow] : [],
-            IIncrementOrDecrementOperation Increment => Increment.IsChecked || IsDecimal(Increment.Target.Type) ? [types.Overflow] : [],
-            IConversionOperation Conversion => GetConversionExceptions(Conversion),
-            IArrayCreationOperation Creation => Creation.DimensionSizes.Any(size => !size.ConstantValue.HasValue) ? [types.Overflow] : [],
-            IArrayElementReferenceOperation => [types.IndexOutOfRange],
-            IInlineArrayAccessOperation Access => GetInlineArrayExceptions(Access),
-            ISimpleAssignmentOperation { Target: IArrayElementReferenceOperation { Type.IsReferenceType: true } } => [types.ArrayTypeMismatch],
-            IForEachLoopOperation Loop => GetForEachExceptions(Loop),
-            ISwitchExpressionOperation { IsExhaustive: false } => [types.SwitchExpression],
-            _ => [],
-        };
-
         if (operation is IThrowOperation ThrowOperation && types.Exception is not null && ThrownType.Get(ThrowOperation, models, types.Exception) is ITypeSymbol Thrown)
             yield return Thrown;
 
-        foreach (INamedTypeSymbol? Type in TypeList)
+        foreach (INamedTypeSymbol? Type in GetOperationExceptions(operation))
             if (Type is not null)
                 yield return Type;
 
@@ -46,28 +29,60 @@ internal sealed partial class ThrowSearch
             yield return types.TypeInitialization;
     }
 
+    private INamedTypeSymbol?[] GetOperationExceptions(IOperation operation) => operation switch
+    {
+        IBinaryOperation Binary => GetArithmeticExceptions(Binary.OperatorKind, Binary.LeftOperand, Binary.RightOperand, Binary.IsChecked, Binary.OperatorMethod),
+        ICompoundAssignmentOperation Compound => GetArithmeticExceptions(Compound.OperatorKind, Compound.Target, Compound.Value, Compound.IsChecked, Compound.OperatorMethod),
+        IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } Unary => IsConstant(Unary.Operand, value => value >= 0) ? [] : [types.ArgumentOutOfRange],
+        IUnaryOperation Unary => Unary.IsChecked ? [types.Overflow] : [],
+        IIncrementOrDecrementOperation Increment => Increment.IsChecked || IsDecimal(Increment.Target.Type) ? [types.Overflow] : [],
+        IConversionOperation Conversion => GetConversionExceptions(Conversion),
+        IArrayCreationOperation Creation => Creation.DimensionSizes.Any(size => !size.ConstantValue.HasValue) ? [types.Overflow] : [],
+        IArrayElementReferenceOperation => [types.IndexOutOfRange],
+        IInlineArrayAccessOperation Access => GetInlineArrayExceptions(Access),
+        ISimpleAssignmentOperation { Target: IArrayElementReferenceOperation { Type.IsReferenceType: true } } => [types.ArrayTypeMismatch],
+        IForEachLoopOperation Loop => GetForEachExceptions(Loop),
+        ISwitchExpressionOperation { IsExhaustive: false } => [types.SwitchExpression],
+        _ => [],
+    };
+
     private INamedTypeSymbol?[] GetArithmeticExceptions(BinaryOperatorKind kind, IOperation left, IOperation right, bool isChecked, IMethodSymbol? operatorMethod)
     {
         // A user-defined operator is a call, and pointer arithmetic is excluded.
         if (operatorMethod is not null || left.Type is IPointerTypeSymbol || right.Type is IPointerTypeSymbol)
             return [];
 
-        bool IsDivision = kind is BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder;
-        bool IsArithmetic = IsDivision || kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply;
+        (bool IsDivision, bool IsArithmetic) = ClassifyArithmeticOperator(kind);
         ITypeSymbol? DivisorType = GetUnderlyingType(right.Type);
         List<INamedTypeSymbol?> TypeList = [];
 
-        if (IsDivision && DivisorType is not null && (IsIntegral(DivisorType) || IsDecimal(DivisorType)) && !IsConstant(right, value => value != 0))
+        if (CanDivideByZero(IsDivision, DivisorType, right))
             TypeList.Add(types.DivideByZero);
 
-        bool IsMinValueDivision = IsDivision &&
-                                  DivisorType?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 &&
-                                  !IsConstant(right, value => value != -1);
-
-        if ((IsArithmetic && (isChecked || IsDecimal(DivisorType) || IsDecimal(GetUnderlyingType(left.Type)))) || IsMinValueDivision)
+        if (CanOverflow(IsDivision, IsArithmetic, isChecked, DivisorType, left, right))
             TypeList.Add(types.Overflow);
 
         return [.. TypeList];
+    }
+
+    private static bool CanDivideByZero(bool isDivision, ITypeSymbol? divisorType, IOperation right)
+        => isDivision && divisorType is not null && (IsIntegral(divisorType) || IsDecimal(divisorType)) && !IsConstant(right, value => value != 0);
+
+    // Dividing the minimum value of int or long by -1 overflows, even in an unchecked context.
+    private static bool CanOverflow(bool isDivision, bool isArithmetic, bool isChecked, ITypeSymbol? divisorType, IOperation left, IOperation right)
+    {
+        bool IsMinValueDivision = isDivision &&
+                                  divisorType?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 &&
+                                  !IsConstant(right, value => value != -1);
+
+        return (isArithmetic && (isChecked || IsDecimal(divisorType) || IsDecimal(GetUnderlyingType(left.Type)))) || IsMinValueDivision;
+    }
+
+    // A division or a remainder is also arithmetic.
+    private static (bool IsDivision, bool IsArithmetic) ClassifyArithmeticOperator(BinaryOperatorKind kind)
+    {
+        bool IsDivision = kind is BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder;
+        return (IsDivision, IsDivision || kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply);
     }
 
     private INamedTypeSymbol?[] GetConversionExceptions(IConversionOperation operation)

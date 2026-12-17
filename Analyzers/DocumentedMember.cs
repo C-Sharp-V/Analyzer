@@ -81,22 +81,23 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
         }
 
         string Value = ContractTag.GetValue(Attribute);
-        CodeMember? Selected;
+        return GetCoveredMembers(Value, out problem);
+    }
 
-        if (Value == GetAccessorValue)
+    private ImmutableArray<CodeMember> GetCoveredMembers(string value, out AccessorProblem problem)
+    {
+        CodeMember? Selected = null;
+        problem = AccessorProblem.InvalidValue;
+
+        if (value == GetAccessorValue)
         {
             Selected = Members.FirstOrDefault(member => member.Kind == CodeMemberKind.Getter);
             problem = Selected is null ? AccessorProblem.MissingGetter : AccessorProblem.None;
         }
-        else if (Value == SetAccessorValue)
+        else if (value == SetAccessorValue)
         {
             Selected = Members.FirstOrDefault(member => member.Kind is CodeMemberKind.Setter or CodeMemberKind.InitAccessor);
             problem = Selected is null ? AccessorProblem.MissingSetter : AccessorProblem.None;
-        }
-        else
-        {
-            Selected = null;
-            problem = AccessorProblem.InvalidValue;
         }
 
         return Selected is null ? [] : [Selected];
@@ -162,15 +163,24 @@ internal sealed record DocumentedMember(SyntaxNode Declaration, ImmutableArray<C
         string PropertyName = declaration is PropertyDeclarationSyntax PropertyDeclaration ? PropertyDeclaration.Identifier.ValueText : GetIndexerName(Property);
         ImmutableArray<CodeMember>.Builder MemberList = ImmutableArray.CreateBuilder<CodeMember>();
 
-        if (Property.GetMethod is IMethodSymbol Getter)
-            MemberList.Add(new CodeMember(CodeMemberKind.Getter, Getter, PropertyName, declaration, IsIndexer));
-
-        if (Property.SetMethod is IMethodSymbol Setter)
-            MemberList.Add(new CodeMember(Setter.IsInitOnly ? CodeMemberKind.InitAccessor : CodeMemberKind.Setter, Setter, PropertyName, declaration, IsIndexer));
+        AddPropertyGetter(Property, MemberList, declaration, IsIndexer, PropertyName);
+        AddPropertySetter(Property, MemberList, declaration, IsIndexer, PropertyName);
 
         LocalizableString PropertyKind = LocalizedText.Create(IsIndexer ? nameof(Resources.CodeKindIndexer) : nameof(Resources.CodeKindProperty));
 
         return new DocumentedMember(declaration, MemberList.ToImmutable(), IsPropertyOrIndexer: true, PropertyKind, PropertyName);
+    }
+
+    private static void AddPropertyGetter(IPropertySymbol property, ImmutableArray<CodeMember>.Builder memberList, BasePropertyDeclarationSyntax declaration, bool isIndexer, string propertyName)
+    {
+        if (property.GetMethod is IMethodSymbol Getter)
+            memberList.Add(new CodeMember(CodeMemberKind.Getter, Getter, propertyName, declaration, isIndexer));
+    }
+
+    private static void AddPropertySetter(IPropertySymbol property, ImmutableArray<CodeMember>.Builder memberList, BasePropertyDeclarationSyntax declaration, bool isIndexer, string propertyName)
+    {
+        if (property.SetMethod is IMethodSymbol Setter)
+            memberList.Add(new CodeMember(Setter.IsInitOnly ? CodeMemberKind.InitAccessor : CodeMemberKind.Setter, Setter, propertyName, declaration, isIndexer));
     }
 
     // An indexer is named this, followed by the types of its parameters.
