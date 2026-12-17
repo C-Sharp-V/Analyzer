@@ -128,6 +128,32 @@ internal sealed class InvalidInvariantConditionTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Count++ >= 0' is not a valid condition")).ConfigureAwait(false);
     }
 
+    // An unassigned variable is an error in an invariant, unlike the out parameters and the structure that a postcondition describes.
+    [Test]
+    public async Task TestReportsUnassignedField()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public struct Point
+            {
+                public int X;
+            }
+
+            /// <invariant {|#0:condition="Other is Point p || p.X > 0"|}>The point is valid.</invariant>
+            public sealed class Holder
+            {
+                /// <summary>Gets the other value.</summary>
+                public object Other { get; } = new();
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Other is Point p || p.X > 0' is not a valid condition")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsBase()
     {

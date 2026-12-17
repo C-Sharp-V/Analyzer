@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -14,11 +15,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// </summary>
 /// <param name="Kind">The kind of code, as it begins a diagnostic message in the language of the message, such as <c>Method</c>.</param>
 /// <param name="Name">The name of the method, of the type for a constructor or a type, or of the property or the indexer for an accessor.</param>
-/// <param name="IsConstructor">Whether the code is the code of a constructor.</param>
 /// <param name="Roots">The syntax nodes that contain the code, such as the declaration of a method or the initializers of fields.</param>
 /// <param name="ImplicitBaseConstructor">The base constructor that the code calls implicitly, if any.</param>
 [DebuggerDisplay("{Kind,nq} {Name,nq}")]
-internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool IsConstructor, ImmutableArray<SyntaxNode> Roots, IMethodSymbol? ImplicitBaseConstructor)
+internal sealed record DocumentedCode(LocalizableString Kind, string Name, ImmutableArray<SyntaxNode> Roots, IMethodSymbol? ImplicitBaseConstructor)
 {
     /// <summary>
     /// Gets the documented code of a declaration.
@@ -57,7 +57,7 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
         // The code of an accessor is its body or expression body: the initializer of a property runs in the constructors.
         List<SyntaxNode> RootList = [.. CodeSymbol.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken)).Where(HasAccessorCode)];
 
-        return new DocumentedCode(accessor.CapitalizedKind, accessor.Name, IsConstructor: false, [.. RootList], ImplicitBaseConstructor: null);
+        return new DocumentedCode(accessor.CapitalizedKind, accessor.Name, [.. RootList], ImplicitBaseConstructor: null);
     }
 
     private static bool HasAccessorCode(SyntaxNode declaration)
@@ -71,7 +71,7 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
 
         return CodeDeclaration is null
             ? null
-            : new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindMethod)), method.Identifier.ValueText, IsConstructor: false, [CodeDeclaration], ImplicitBaseConstructor: null);
+            : new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindMethod)), method.Identifier.ValueText, [CodeDeclaration], ImplicitBaseConstructor: null);
     }
 
     // The documentation of a partial method is on its definition, and the code in its implementation.
@@ -80,17 +80,11 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
         // ! The declared symbol is never null for a method declaration.
         IMethodSymbol DeclaredSymbol = model.GetDeclaredSymbol(method, cancellationToken)!;
 
-#pragma warning disable IDE0046 // Convert to conditional expression
-        if (DeclaredSymbol.PartialImplementationPart is IMethodSymbol Implementation)
-        {
-            SyntaxReference DeclaringSyntaxReference = Implementation.DeclaringSyntaxReferences.First();
-            return DeclaringSyntaxReference.GetSyntax(cancellationToken) as MethodDeclarationSyntax;
-        }
-        else
-        {
+        if (DeclaredSymbol.PartialImplementationPart is not IMethodSymbol Implementation)
             return null;
-        }
-#pragma warning restore IDE0046 // Convert to conditional expression
+
+        SyntaxReference DeclaringSyntaxReference = Implementation.DeclaringSyntaxReferences.FirstItem();
+        return DeclaringSyntaxReference.GetSyntax(cancellationToken) as MethodDeclarationSyntax;
     }
 
     private static DocumentedCode? CreateForConstructor(ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken cancellationToken)
@@ -110,7 +104,7 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
             RootList.AddRange(GetInstanceInitializers(Symbol.ContainingType, cancellationToken));
 
         // A constructor without an initializer calls the base constructor implicitly, and this call, to the constructor that the compiler chose, is in the code of the constructor.
-        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, IsConstructor: true, [.. RootList], ImplicitBaseConstructor: null);
+        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), constructor.Identifier.ValueText, [.. RootList], ImplicitBaseConstructor: null);
     }
 
     private static DocumentedCode? CreateForType(MemberDeclarationSyntax declaration, SemanticModel model, CancellationToken cancellationToken)
@@ -121,7 +115,7 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
         List<TypeDeclarationSyntax> PrimaryDeclarationList = GetPrimaryConstructorDeclarations(Type, cancellationToken);
 
         if (PrimaryDeclarationList.Count == 0)
-            return new DocumentedCode(GetTypeKind(declaration), Type.Name, IsConstructor: false, [], ImplicitBaseConstructor: null);
+            return new DocumentedCode(GetTypeKind(declaration), Type.Name, [], ImplicitBaseConstructor: null);
 
         List<SyntaxNode> RootList = [];
         IMethodSymbol? ImplicitBaseConstructor = null;
@@ -133,7 +127,7 @@ internal sealed record DocumentedCode(LocalizableString Kind, string Name, bool 
 
         RootList.AddRange(GetInstanceInitializers(Type, cancellationToken));
 
-        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), Type.Name, IsConstructor: true, [.. RootList], ImplicitBaseConstructor);
+        return new DocumentedCode(LocalizedText.Create(nameof(Resources.CodeKindConstructor)), Type.Name, [.. RootList], ImplicitBaseConstructor);
     }
 
     private static List<TypeDeclarationSyntax> GetPrimaryConstructorDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)

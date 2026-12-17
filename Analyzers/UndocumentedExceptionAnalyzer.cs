@@ -71,8 +71,7 @@ public sealed class UndocumentedExceptionAnalyzer : DiagnosticAnalyzer
     {
         // The throws of code declared not to throw are reported by CSV1005.
         if (ContractTag.IsDeclaredNoThrow(context.Node) ||
-            DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedCode { IsConstructor: var IsConstructor } Code ||
-            (context.Node is BaseTypeDeclarationSyntax && !IsConstructor))
+            DocumentedCode.Create(context.Node, context.SemanticModel, context.CancellationToken) is not DocumentedCode Code)
         {
             return;
         }

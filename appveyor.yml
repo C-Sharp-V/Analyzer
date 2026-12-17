@@ -68,7 +68,7 @@ before_test:
     printf "dotnet test --project Test\\Analyzers.CSharpV.Test --no-build -p:Platform=x64 -c %CONFIGURATION% --output Detailed --results-directory . --coverage --coverage-output-format cobertura --coverage-output Coverage-Analyzers.CSharpV.xml || exit /b 1\n" >> run-tests.bat
   - |-
     printf ".\packages\CodecovUploader.%codecov_uploader_version%\Tools\Codecov.exe -f ""Coverage-Analyzers.roslyn5.3.xml"" ""Coverage-Analyzers.roslyn5.12.xml"" ""Coverage-Analyzers.CSharpV.xml""\n" > after-test.bat
-    printf ".\packages\ReportGenerator.%report_generator_version%\Tools\Net8.0\ReportGenerator.exe ""-reports:Coverage-Analyzers.roslyn5.3.xml;Coverage-Analyzers.roslyn5.12.xml;Coverage-Analyzers.CSharpV.xml"" -targetdir:.\CoverageReports ""-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes"" ""-filefilters:-*.g.cs"" -reporttypes:textsummary || exit /b 1\n" >> after-test.bat
+    printf ".\packages\ReportGenerator.%report_generator_version%\Tools\Net8.0\ReportGenerator.exe ""-reports:Coverage-Analyzers.roslyn5.3.xml;Coverage-Analyzers.roslyn5.12.xml;Coverage-Analyzers.CSharpV.xml"" -targetdir:.\CoverageReports ""-assemblyfilters:+CSharpV.Analyzers;+CSharpV.CodeFixes"" ""-filefilters:-*.g.cs;-*Resources.Designer.cs;-*CSharpV.Analyzers.Resources.cs;-*CSharpV.CodeFixes.Resources.cs;-*\C-Sharp-V.StrykerTools\*"" -reporttypes:textsummary || exit /b 1\n" >> after-test.bat
 
 test_script:
   - if '%APPVEYOR_REPO_BRANCH%' == 'master' call run-tests.bat

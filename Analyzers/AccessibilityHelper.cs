@@ -62,6 +62,8 @@ internal static class AccessibilityHelper
         Accessibility.ProtectedOrInternal => IsProtectedImplied(constraint, otherList) ||
                                              IsInternalImplied(otherList) ||
                                              otherList.Exists(other => other.Accessibility == Accessibility.ProtectedOrInternal && DerivesFrom(other.Type, constraint.Type)),
+
+        // Stryker disable once Logical : no member or type that reaches this method has NotApplicable, which is named with the discard only to make the switch complete.
         Accessibility.NotApplicable or Accessibility.Public or _ => true,
     };
 

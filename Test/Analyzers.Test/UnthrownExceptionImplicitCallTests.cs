@@ -143,6 +143,7 @@ internal sealed class UnthrownExceptionImplicitCallTests
     [TestCase("(int, (int, Id)) pair", "(int, (int, int)) Copy = pair;")]
     [TestCase("(Id, int)? pair", "(int, int)? Copy = pair;")]
     [TestCase("Pinned pinned", "fixed (int* Pointer = pinned) { }")]
+    [TestCase("int[] items, Pinned pinned", "fixed (int* First = items, Second = pinned) { }")]
     public async Task TestIgnoresHiddenCallToMemberThatThrows(string parameters, string statement)
     {
         string Source = $$"""
@@ -337,6 +338,51 @@ internal sealed class UnthrownExceptionImplicitCallTests
         await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, new ReferenceAssemblies("none"), isCSharpV: false).ConfigureAwait(false);
     }
 
+    // Awaiting a value calls the GetAwaiter method, the IsCompleted property and the GetResult method of its awaiter, private here because the class awaits itself.
+    [TestCase("", "true", "", true)]
+    [TestCase("throw new System.IO.IOException();", "true", "", false)]
+    [TestCase("", "throw new System.IO.IOException()", "", false)]
+    [TestCase("", "true", "throw new System.IO.IOException();", false)]
+    public async Task TestAwaitOfPrivateAwaiter(string getAwaiter, string isCompleted, string getResult, bool isReported)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public sealed class Calls : System.Runtime.CompilerServices.INotifyCompletion
+            {
+                private bool IsCompleted => {{isCompleted}};
+
+                /// <summary>Awaits the instance.</summary>
+                /// <exception {|#0:cref="System.IO.IOException"|}>The file is invalid.</exception>
+                /// <returns>The task.</returns>
+                public async System.Threading.Tasks.Task Run()
+                {
+                    await this;
+                }
+
+                /// <inheritdoc/>
+                public void OnCompleted(System.Action continuation)
+                {
+                }
+
+                private Calls GetAwaiter()
+                {
+                    {{getAwaiter}}
+                    return this;
+                }
+
+                private void GetResult()
+                {
+                    {{getResult}}
+                }
+            }
+            """;
+
+        DiagnosticResult[] ExpectedList = isReported ? [AnalyzerVerifier.Diagnostic(Id, 0, "Method 'Run' documents 'IOException', which it cannot throw")] : [];
+
+        await AnalyzerVerifier.VerifyAsync<UnthrownExceptionAnalyzer>(Source, isCSharpV: false, ExpectedList).ConfigureAwait(false);
+    }
+
     // Without IDisposable and IAsyncDisposable, a ref struct is disposed by its Dispose method.
     [TestCase("", true)]
     [TestCase("throw new InvalidFileException();", false)]
@@ -438,6 +484,8 @@ internal sealed class UnthrownExceptionImplicitCallTests
     [TestCase("int value", "dynamic Copy = value;")]
     [TestCase("string text, int[] items", "fixed (char* First = text) { } fixed (int* First = items, Second = &items[0]) { }")]
     [TestCase("string text", "_ = (text, 1) == (null, 1);")]
+    [TestCase("int* pointer, int count", "_ = checked(pointer + count);")]
+    [TestCase("byte value", "value++;")]
     public async Task TestReportsOperationThatCallsNothing(string parameters, string statement)
     {
         string Source = $$"""
@@ -502,6 +550,14 @@ internal sealed class UnthrownExceptionImplicitCallTests
     [TestCase("DivideByZeroException", "double value", "_ = value / value;")]
     [TestCase("OverflowException", "int index", "_ = new int[2];")]
     [TestCase("InvalidCastException", "string text", "_ = (object)text;")]
+    [TestCase("ArgumentOutOfRangeException", "int index", "_ = ^0;")]
+    [TestCase("OverflowException", "int value", "_ = -value;")]
+    [TestCase("OverflowException", "int value", "_ = value / 1;")]
+    [TestCase("OverflowException", "long value", "_ = (int)value;")]
+    [TestCase("InvalidOperationException", "long value", "_ = (int)value;")]
+    [TestCase("InvalidOperationException", "int? value", "_ = (object)value;")]
+    [TestCase("OverflowException", "int value", "value++;")]
+    [TestCase("OverflowException", "int value", "decimal Result = value;")]
     public async Task TestReportsOperationThatDoesNotThrow(string exception, string parameter, string statement)
     {
         string Source = $$"""

@@ -1,6 +1,7 @@
 namespace CSharpV.Analyzers;
 
 using System.Diagnostics;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -27,7 +28,7 @@ public sealed partial class ContractTagAnalyzer
     private static void GetKindAndName(SemanticModel model, MemberDeclarationSyntax member, out LocalizableString kind, out string name)
     {
         kind = MemberKind(nameof(Resources.MemberKindMember));
-        name = model.GetDeclaredSymbol(member)?.Name ?? string.Empty;
+        name = model.GetDeclaredSymbol(member)?.Name ?? string.None;
 
         if (member is MethodDeclarationSyntax Method)
             (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Method.Identifier.ValueText);

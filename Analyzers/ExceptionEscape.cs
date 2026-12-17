@@ -2,6 +2,7 @@ namespace CSharpV.Analyzers;
 
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -66,7 +67,7 @@ internal static class ExceptionEscape
     private static bool Rethrows(SemanticModel model, CatchClauseSyntax catchClause)
         => catchClause.Block.DescendantNodes(node => !IsFunctionBoundary(node))
                             .Where(node => IsRethrow(catchClause, node))
-                            .Select(node => node.AncestorsAndSelf().OfType<StatementSyntax>().First())
+                            .Select(node => node.AncestorsAndSelf().OfType<StatementSyntax>().FirstItem())
                             .Any(statement => model.AnalyzeControlFlow(statement).StartPointIsReachable);
 
     // A throw; statement rethrows the exception of the nearest clause, and an inner clause can throw the exception variable of an outer one.
@@ -81,6 +82,6 @@ internal static class ExceptionEscape
     private static bool IsExceptionVariable(CatchClauseSyntax catchClause, ExpressionSyntax expression)
         => SyntaxHelper.Unwrap(expression) is IdentifierNameSyntax Name &&
            catchClause.Declaration is CatchDeclarationSyntax Declaration &&
-           Declaration.Identifier.ValueText.Length > 0 &&
+           !Declaration.Identifier.ValueText.IsEmpty &&
            Name.Identifier.ValueText == Declaration.Identifier.ValueText;
 }

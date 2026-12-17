@@ -9,10 +9,10 @@ using Microsoft.CodeAnalysis;
 /// <param name="Kind">The kind of code member.</param>
 /// <param name="Symbol">The method, the constructor or the accessor.</param>
 /// <param name="Name">The name of the method, of the type for a constructor, or of the property or the indexer for an accessor, as it appears in diagnostic messages.</param>
-/// <param name="IsOfIndexer">Whether the code member is an accessor of an indexer.</param>
 /// <param name="Declaration">The declaration that has the documentation comment: a method, a constructor, a type with a primary constructor, a property or an indexer.</param>
+/// <param name="IsOfIndexer">Whether the code member is an accessor of an indexer. Only the kind of an accessor depends on it. The default is <see langword="false"/>.</param>
 [DebuggerDisplay("{Kind} {Name,nq}")]
-internal sealed record CodeMember(CodeMemberKind Kind, IMethodSymbol Symbol, string Name, bool IsOfIndexer, SyntaxNode Declaration)
+internal sealed record CodeMember(CodeMemberKind Kind, IMethodSymbol Symbol, string Name, SyntaxNode Declaration, bool IsOfIndexer = false)
 {
     /// <summary>
     /// Gets the kind of the code member, as it begins a diagnostic message in the language of the message, such as <c>Getter of property</c>.

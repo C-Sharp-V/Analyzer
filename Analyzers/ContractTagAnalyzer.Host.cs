@@ -16,10 +16,6 @@ public sealed partial class ContractTagAnalyzer
     private const SyntaxKind OldKeywordKind = (SyntaxKind)8464;
     private const SyntaxKind ImpliesKeywordKind = (SyntaxKind)8465;
 
-    // The host is the same for the whole process. In an editor, it is the editor's own copy of Roslyn, even for a project built with the C#V compiler.
-    private static readonly bool IsOldKnown = SyntaxFacts.GetText(OldKeywordKind) == OldKeyword;
-    private static readonly bool IsImpliesKnown = SyntaxFacts.GetText(ImpliesKeywordKind) == ImpliesKeyword;
-
     // The absence of a syntax error does not mean that the host knows the operator: Roslyn parses (a) implies (b) as a cast, and old (x) as a call.
     // A variable called result or old is invalid in a postcondition with any host, so such a condition is checked even if the host does not know the old operator.
     private static bool UsesUnknownOperator(ExpressionSyntax expression, bool isPostcondition)

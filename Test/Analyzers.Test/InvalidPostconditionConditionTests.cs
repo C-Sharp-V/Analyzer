@@ -124,6 +124,90 @@ internal sealed class InvalidPostconditionConditionTests
         await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
+    // The fields of an out parameter are assigned when the postcondition is checked.
+    [TestCase("line.Start.X >= 0")]
+    [TestCase("line.End >= 0")]
+    public async Task TestIgnoresFieldOfOutParameter(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public struct Point
+            {
+                public int X;
+            }
+
+            public struct Line
+            {
+                public Point Start;
+                public int End;
+            }
+
+            public static class Lines
+            {
+                /// <postcondition condition="{{condition}}">The line is valid.</postcondition>
+                public static void Read(out Line line)
+                {
+                    line = default;
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // A variable declared in the condition is not assigned on the path where its pattern does not match.
+    [TestCase("other is Point p || p.X > 0")]
+    [TestCase("other is Point p || Check(p.X)")]
+    public async Task TestReportsUnassignedFieldOfPatternVariable(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public struct Point
+            {
+                public int X;
+            }
+
+            public static class Points
+            {
+                /// <summary>Checks a coordinate.</summary>
+                /// <param name="x">The coordinate.</param>
+                /// <returns><see langword="true"/>.</returns>
+                public static bool Check(int x) => true;
+
+                /// <postcondition {|#0:condition="{{condition}}"|}>The point is valid.</postcondition>
+                public static int Get(object other) => 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    // A task without a value has no result, like a void method.
+    [TestCase("System.Threading.Tasks.Task", "System.Threading.Tasks.Task.CompletedTask")]
+    [TestCase("System.Threading.Tasks.ValueTask", "default")]
+    public async Task TestReportsResultOfTaskWithoutValue(string returnType, string returnValue)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Names
+            {
+                /// <postcondition {|#0:condition="result is not null"|}>The result is not null.</postcondition>
+                public static {{returnType}} ClearAsync() => {{returnValue}};
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Postcondition 'result is not null' is not a valid condition")).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TestReportsResultShadowingParameter()
     {
@@ -349,6 +433,43 @@ internal sealed class InvalidPostconditionConditionTests
             public static class Numbers
             {
                 /// <postcondition condition="new { result = result }.result == result">The number is returned.</postcondition>
+                public static int Get() => 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
+    }
+
+    // The return value has no name, as field in a property accessor: it gives no name to a tuple element or to a member of an anonymous type.
+    [TestCase("new { result } != null")]
+    [TestCase("(result, 1).result == result")]
+    public async Task TestReportsInferredNameOfResult(string condition)
+    {
+        string Source = $$"""
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition {|#0:condition="{{condition}}"|}>The number is returned.</postcondition>
+                public static int Get() => 0;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
+            Source,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, $"Postcondition '{condition}' is not a valid condition")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestIgnoresTupleElementResult()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Numbers
+            {
+                /// <postcondition condition="(result, 1).Item1 == result">The number is returned.</postcondition>
                 public static int Get() => 0;
             }
             """;

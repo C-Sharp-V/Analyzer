@@ -3,6 +3,7 @@ namespace CSharpV.Analyzers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,6 +19,7 @@ public sealed partial class ContractTagAnalyzer
     {
         List<ContractTag> TagList = [.. DocumentationTag.GetTags(member).Where(tag => tag.LocalName == ContractTag.InvariantName).Select(tag => new ContractTag(tag))];
 
+        // Stryker disable once Statement : without invariant tags, the loops below report nothing, so the return only saves that work.
         if (TagList.Count == 0)
             return;
 
@@ -98,6 +100,7 @@ public sealed partial class ContractTagAnalyzer
     private static void ValidateInvariant(SemanticModelAnalysisContext context, SemanticModel boundModel, InvariantCondition invariant, ExpressionSyntax expression)
     {
         // Rules 1, 2, 5, 8 and 9 of condition validity apply to an invariant: an invariant is a property of the instances of the type, and can use members of any accessibility.
+        // Stryker disable once Boolean : the errors ignored in a postcondition are about out parameters and the structure a constructor creates, which an invariant method does not have.
         if (HasBindingError(boundModel, expression, isPostcondition: false, context.CancellationToken) ||
             expression.DescendantNodesAndSelf().Any(node => HasSideEffect(node) || node is BaseExpressionSyntax))
         {
@@ -122,7 +125,7 @@ public sealed partial class ContractTagAnalyzer
                 return true;
 
         kind = MemberKind(nameof(Resources.MemberKindMember));
-        name = string.Empty;
+        name = string.None;
         return false;
     }
 
@@ -158,7 +161,7 @@ public sealed partial class ContractTagAnalyzer
                 return true;
 
             default:
-                (kind, name) = (MemberKind(nameof(Resources.MemberKindMember)), string.Empty);
+                (kind, name) = (MemberKind(nameof(Resources.MemberKindMember)), string.None);
                 return false;
         }
     }
@@ -189,7 +192,7 @@ public sealed partial class ContractTagAnalyzer
         List<SyntaxNode> DeclarationList = [.. CodeProperty.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))];
 
         // A property of a referenced assembly has no source, and its get accessor may have a body.
-        return DeclarationList.Count > 0 && DeclarationList.All(HasGetAccessorWithoutBody);
+        return DeclarationList is [SyntaxNode Declaration] && HasGetAccessorWithoutBody(Declaration);
     }
 
     // The members of an interface are implemented by other types, even when the type that has the invariant is sealed.

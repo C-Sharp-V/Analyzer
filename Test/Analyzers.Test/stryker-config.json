@@ -2,6 +2,10 @@
     "stryker-config": {
         "test-runner": "mtp",
         "coverage-analysis": "off",
+        "mutate": [
+            "**/*.cs",
+            "!**/*.StaticInitializer.cs" // Static initializers run once in the test process, before the mutant is active, so no test can see their mutations
+        ],
         "ignore-methods": [
             "ConfigureAwait", // Ignores all ConfigureAwait
             "Debug.Assert"  // Ignores assertions
