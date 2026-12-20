@@ -5,6 +5,7 @@ using System.Composition;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using CSharpV.Adpt.Pattern;
 using CSharpV.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
@@ -55,7 +56,8 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
     {
         // ! A C# document always has a semantic model.
         SemanticModel Model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
-        string Condition = ExceptionCondition.Generate(attribute, Model, cancellationToken);
+        PatternList Patterns = await ProjectPatterns.GetListAsync(document.Project, cancellationToken).ConfigureAwait(false);
+        string Condition = ExceptionCondition.Generate(attribute, Model, Patterns, cancellationToken);
         SourceText Text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
 
         return document.WithText(Text.WithChanges(GetChanges(attribute, Condition)));

@@ -25,9 +25,10 @@ internal static class ExceptionCondition
     /// </summary>
     /// <param name="attribute">The <c>cref</c> attribute of the exception tag.</param>
     /// <param name="model">The semantic model of the document.</param>
+    /// <param name="patternList">The known patterns.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The condition, as a C# expression, or the empty string if the description matches no known pattern.</returns>
-    public static string Generate(XmlCrefAttributeSyntax attribute, SemanticModel model, CancellationToken cancellationToken)
+    public static string Generate(XmlCrefAttributeSyntax attribute, SemanticModel model, PatternList patternList, CancellationToken cancellationToken)
     {
         // ! The analyzer reports the diagnostic only on a top-level tag of a method, a constructor, a type, a property or an indexer, which is the first member declaration above the comment.
         MemberDeclarationSyntax Declaration = attribute.FirstAncestorOrSelf<MemberDeclarationSyntax>()!;
@@ -57,7 +58,7 @@ internal static class ExceptionCondition
         string Receiver = GetReceiver(Symbol);
 
         // The condition is the empty string if the description matches no pattern.
-        _ = PatternList.Default.TryConvert(ElementList[Index], ParameterSet.Contains, Receiver, out _, out string Condition);
+        _ = patternList.TryConvert(ElementList[Index], ParameterSet.Contains, Receiver, out _, out string Condition);
         return Condition;
     }
 
