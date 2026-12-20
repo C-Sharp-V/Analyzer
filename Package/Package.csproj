@@ -21,7 +21,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-        <PackageVersion>2.2.4</PackageVersion>
+        <PackageVersion>2.3.0</PackageVersion>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
@@ -47,8 +47,10 @@
         <ProjectReference Include="..\CodeFixes\CodeFixes.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=roslyn5.12" />
     </ItemGroup>
 
-    <!-- The same versions as in Analyzers.csproj, so that the bundled assemblies are the ones the analyzer was built with. -->
+    <!-- The same versions as in Analyzers.csproj and CodeFixes.csproj, so that the bundled assemblies are the ones the analyzer and the code fixes were built with. -->
     <ItemGroup>
+        <PackageReference Include="C-Sharp-V.AdptPattern-Debug" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+        <PackageReference Include="C-Sharp-V.AdptPattern" Version="1.0.0" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
         <PackageReference Include="C-Sharp-V.CawdAnalyzer-Debug" Version="1.1.1" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
         <PackageReference Include="C-Sharp-V.CawdAnalyzer" Version="1.1.1" Condition="'$(Configuration)|$(Platform)'!='Debug|x64'" />
         <PackageReference Include="C-Sharp-V.ContractCatalog-Debug" Version="4.0.3" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
@@ -78,6 +80,8 @@
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\Microsoft.Bcl.HashCode.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <!-- System.Text.Json, which the pattern library uses, is not bundled: the code fixes run only in an IDE, which provides it. -->
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Adpt.Pattern.dll" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
         </ItemGroup>
         <ItemGroup Condition="'$(Configuration)'=='Debug'">
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Cawd.Analyzer.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
@@ -86,6 +90,7 @@
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.ContractCatalog.ReaderWriter.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModel.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
             <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.DataModelExtensions.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
+            <TfmSpecificPackageFile Include="$(OutputPath)\CSharpV.Adpt.Pattern.pdb" PackagePath="analyzers/dotnet/%(RoslynBuild.Identity)/cs" />
         </ItemGroup>
         <ItemGroup>
             <!-- NuGet imports only a file named after the package. -->

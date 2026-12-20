@@ -13,7 +13,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 /// <summary>
-/// Converts an obsolete <c>&lt;exception&gt;</c> tag to a <c>&lt;precondition&gt;</c> tag with an empty condition (CSV1000).
+/// Converts an obsolete <c>&lt;exception&gt;</c> tag to a <c>&lt;precondition&gt;</c> tag, with a condition generated from its description if it matches a known pattern, or an empty condition otherwise (CSV1000).
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(ObsoleteExceptionTagCodeFixProvider))]
 [Shared]
@@ -37,29 +37,32 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
         foreach (Diagnostic Diagnostic in context.Diagnostics)
         {
             XmlCrefAttributeSyntax Attribute = (XmlCrefAttributeSyntax)Root.FindNode(Diagnostic.Location.SourceSpan, findInsideTrivia: true);
-            TextChange[] ChangeList = GetChanges(Attribute);
 
-            if (ChangeList.Length == 0)
+            if (GetChanges(Attribute, string.Empty).Length == 0)
                 continue;
 
             CodeAction Action = CodeAction.Create(
                 Resources.ObsoleteExceptionTagTitle,
-                cancellationToken => ConvertToPreconditionAsync(Document, ChangeList, cancellationToken),
+                cancellationToken => ConvertToPreconditionAsync(Document, Attribute, cancellationToken),
                 equivalenceKey: nameof(ObsoleteExceptionTagCodeFixProvider));
 
             context.RegisterCodeFix(Action, Diagnostic);
         }
     }
 
-    private static async Task<Document> ConvertToPreconditionAsync(Document document, TextChange[] changeList, CancellationToken cancellationToken)
+    // The condition is generated only when the fix is applied, since it needs the semantic model.
+    private static async Task<Document> ConvertToPreconditionAsync(Document document, XmlCrefAttributeSyntax attribute, CancellationToken cancellationToken)
     {
+        // ! A C# document always has a semantic model.
+        SemanticModel Model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
+        string Condition = ExceptionCondition.Generate(attribute, Model, cancellationToken);
         SourceText Text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
 
-        return document.WithText(Text.WithChanges(changeList));
+        return document.WithText(Text.WithChanges(GetChanges(attribute, Condition)));
     }
 
     // An element without its end tag extends to the end of the comment, so it cannot be converted.
-    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute)
+    private static TextChange[] GetChanges(XmlCrefAttributeSyntax attribute, string condition)
     {
         SyntaxNode? AttributeParent = attribute.Parent;
         TextChange[] Result = [];
@@ -68,7 +71,7 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
         {
             Result = [
                      new TextChange(EmptyElement.Name.Span, ContractTag.PreconditionName),
-                     .. GetConditionChanges(attribute, EmptyElement.Attributes),
+                     .. GetConditionChanges(attribute, EmptyElement.Attributes, condition),
                      ];
         }
 
@@ -81,7 +84,7 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
             {
                 Result = [
                          new TextChange(Element.StartTag.Name.Span, ContractTag.PreconditionName),
-                         .. GetConditionChanges(attribute, Element.StartTag.Attributes),
+                         .. GetConditionChanges(attribute, Element.StartTag.Attributes, condition),
                          new TextChange(Element.EndTag.Name.Span, ContractTag.PreconditionName),
                          ];
             }
@@ -90,9 +93,9 @@ public sealed class ObsoleteExceptionTagCodeFixProvider : CodeFixProvider
         return Result;
     }
 
-    // The condition cannot be deduced from the exception tag, so it is left empty for the developer to write, unless the tag already has one.
-    private static TextChange[] GetConditionChanges(XmlCrefAttributeSyntax attribute, SyntaxList<XmlAttributeSyntax> attributeList)
+    // A condition that the tag already has is kept. Otherwise, the generated condition is written, or the empty string for the developer to write one.
+    private static TextChange[] GetConditionChanges(XmlCrefAttributeSyntax attribute, SyntaxList<XmlAttributeSyntax> attributeList, string condition)
         => attributeList.Any(item => item.Name.Prefix is null && item.Name.LocalName.ValueText == ContractTag.ConditionAttributeName)
             ? []
-            : [new TextChange(new TextSpan(attribute.SpanStart, 0), $"{ContractTag.ConditionAttributeName}=\"\" ")];
+            : [new TextChange(new TextSpan(attribute.SpanStart, 0), $"{ContractTag.ConditionAttributeName}=\"{ExceptionCondition.EscapeAttributeValue(condition)}\" ")];
 }
