@@ -443,6 +443,250 @@ internal sealed class ObsoleteExceptionTagTests
             AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
     }
 
+    // The conditions are escaped to be written between the double quotes of the attribute.
+    [TestCase("<paramref name=\"x\"/> is <see langword=\"null\"/>.", "string x", "x is not null")]
+    [TestCase("<paramref name=\"x\"/> or <paramref name=\"y\"/> is <see langword=\"null\"/>.", "string x, string y", "x is not null &amp;&amp; y is not null")]
+    [TestCase("The sum of <paramref name=\"offset\"/> and <paramref name=\"count\"/> is larger than the <paramref name=\"buffer\"/> length.", "byte[] buffer, int offset, int count", "offset + count &lt;= buffer.Length")]
+    [TestCase("<paramref name=\"count\"/> is negative.", "int count", "count >= 0")]
+    [TestCase("<paramref name=\"class\"/> is <see langword=\"null\"/>.", "string @class", "@class is not null")]
+    [TestCase("<paramref name=\"s\"/> is <see langword=\"null\"/>.", "this string s", "s is not null")]
+    [TestCase("<paramref name=\"x\"/> is not valid.", "string x", "")]
+    [TestCase("x must not be null.", "string x", "")]
+    public async Task TestCodeFixGeneratesCondition(string description, string parameters, string condition)
+    {
+        string Source = CreateMethodSource($"<exception {{|#0:cref=\"System.ArgumentNullException\"|}}>{description}</exception>", parameters);
+        string FixedSource = CreateMethodSource($"<precondition condition=\"{condition}\" cref=\"System.ArgumentNullException\">{description}</precondition>", parameters);
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestCodeFixGeneratesConditionFromSeveralLines()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <summary>Checks the value.</summary>
+                /// <exception {|#0:cref="System.ArgumentNullException"|}>
+                /// <paramref name="x"/> is
+                /// <see langword="null"/>.
+                /// </exception>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        const string FixedSource = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <summary>Checks the value.</summary>
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException">
+                /// <paramref name="x"/> is
+                /// <see langword="null"/>.
+                /// </precondition>
+                public static void Check(string x)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // Each tag is matched with its own description, including when another tag has no description.
+    [Test]
+    public async Task TestCodeFixGeneratesConditionOfEachTag()
+    {
+        const string Source = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <summary>Checks the values.</summary>
+                /// <exception {|#0:cref="System.ArgumentNullException"|}/>
+                /// <exception {|#1:cref="System.ArgumentNullException"|}><paramref name="x"/> is <see langword="null"/>.</exception>
+                /// <exception {|#2:cref="System.ArgumentOutOfRangeException"|}><paramref name="count"/> is negative.</exception>
+                public static void Check(string x, int count)
+                {
+                }
+            }
+            """;
+
+        const string FixedSource = """
+            namespace Sample;
+
+            public static class Checks
+            {
+                /// <summary>Checks the values.</summary>
+                /// <precondition condition="" cref="System.ArgumentNullException"/>
+                /// <precondition condition="x is not null" cref="System.ArgumentNullException"><paramref name="x"/> is <see langword="null"/>.</precondition>
+                /// <precondition condition="count >= 0" cref="System.ArgumentOutOfRangeException"><paramref name="count"/> is negative.</precondition>
+                public static void Check(string x, int count)
+                {
+                }
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead"),
+            AnalyzerVerifier.Diagnostic(Id, 1, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead"),
+            AnalyzerVerifier.Diagnostic(Id, 2, "Tag 'exception' for 'ArgumentOutOfRangeException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestCodeFixKeepsConditionOfMatchedDescription()
+    {
+        string Source = CreateTagSource("<exception condition=\"x.Length > 0\" {|#0:cref=\"System.ArgumentNullException\"|}><paramref name=\"x\"/> is <see langword=\"null\"/>.</exception>");
+        string FixedSource = CreateTagSource("<precondition condition=\"x.Length > 0\" cref=\"System.ArgumentNullException\"><paramref name=\"x\"/> is <see langword=\"null\"/>.</precondition>");
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // The value parameter is a parameter only when the tag covers the setter alone, and no accessor is covered when the attribute selects a missing one.
+    [TestCase("public int Count { get; set; }", " accessor=\"set\"", "<paramref name=\"value\"/> is negative.", "value >= 0")]
+    [TestCase("public int Count { get; init; }", " accessor=\"set\"", "<paramref name=\"value\"/> is negative.", "value >= 0")]
+    [TestCase("public int Count { get; set; }", "", "<paramref name=\"value\"/> is negative.", "")]
+    [TestCase("public int Count { set { } }", " accessor=\"get\"", "<paramref name=\"value\"/> is negative.", "")]
+    [TestCase("public int this[int index] { get => index; set { } }", "", "<paramref name=\"index\"/> is negative.", "index >= 0")]
+    public async Task TestCodeFixGeneratesConditionOfAccessor(string member, string accessor, string description, string condition)
+    {
+        string Source = CreateMemberSource($"<exception {{|#0:cref=\"System.ArgumentOutOfRangeException\"|}}{accessor}>{description}</exception>", member);
+        string FixedSource = CreateMemberSource($"<precondition condition=\"{condition}\" cref=\"System.ArgumentOutOfRangeException\"{accessor}>{description}</precondition>", member);
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentOutOfRangeException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TestCodeFixGeneratesConditionOfPrimaryConstructor()
+    {
+        const string Source = """
+            namespace Sample;
+
+            /// <summary>Reads files.</summary>
+            /// <exception {|#0:cref="System.ArgumentNullException"|}><paramref name="path"/> is <see langword="null"/>.</exception>
+            public class Reader(string path)
+            {
+                /// <summary>Gets the path.</summary>
+                public string Path => path;
+            }
+            """;
+
+        const string FixedSource = """
+            namespace Sample;
+
+            /// <summary>Reads files.</summary>
+            /// <precondition condition="path is not null" cref="System.ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</precondition>
+            public class Reader(string path)
+            {
+                /// <summary>Gets the path.</summary>
+                public string Path => path;
+            }
+            """;
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // The parameter of an extension block is the receiver of its members.
+    [TestCase("<paramref name=\"s\"/> is <see langword=\"null\"/>.", "s is not null")]
+    [TestCase("<paramref name=\"count\"/> is negative.", "count >= 0")]
+    public async Task TestCodeFixGeneratesConditionOfExtensionMember(string description, string condition)
+    {
+        string Source = CreateExtensionSource($"<exception {{|#0:cref=\"System.ArgumentException\"|}}>{description}</exception>");
+        string FixedSource = CreateExtensionSource($"<precondition condition=\"{condition}\" cref=\"System.ArgumentException\">{description}</precondition>");
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    // The compiler ignores a comment that is not well-formed XML, so the description cannot be read.
+    [Test]
+    public async Task TestCodeFixLeavesConditionEmptyInMalformedComment()
+    {
+        string Source = CreateTagSource("<exception {|#0:cref=\"System.ArgumentNullException\"|}><paramref name=\"x\"/> is <see langword=\"null\"/>.</exception> <b>");
+        string FixedSource = CreateTagSource("<precondition condition=\"\" cref=\"System.ArgumentNullException\"><paramref name=\"x\"/> is <see langword=\"null\"/>.</precondition> <b>");
+
+        await AnalyzerVerifier.VerifyCodeFixAsync<ObsoleteExceptionTagAnalyzer, ObsoleteExceptionTagCodeFixProvider>(
+            Source,
+            FixedSource,
+            isCSharpV: true,
+            AnalyzerVerifier.Diagnostic(Id, 0, "Tag 'exception' for 'ArgumentNullException' is obsolete, use 'precondition' instead")).ConfigureAwait(false);
+    }
+
+    [TestCase("x is not null", "x is not null")]
+    [TestCase("x >= 0 && x < 10", "x >= 0 &amp;&amp; x &lt; 10")]
+    [TestCase("x != \"a\"", "x != &quot;a&quot;")]
+    public void TestEscapeAttributeValue(string condition, string expected)
+        => Assert.That(ExceptionCondition.EscapeAttributeValue(condition), Is.EqualTo(expected));
+
+    private static string CreateMethodSource(string tag, string parameters) => $$"""
+        namespace Sample;
+
+        public static class Checks
+        {
+            /// <summary>Checks the values.</summary>
+            /// {{tag}}
+            public static void Check({{parameters}})
+            {
+            }
+        }
+        """;
+
+    private static string CreateMemberSource(string tag, string member) => $$"""
+        namespace Sample;
+
+        public class Records
+        {
+            /// <summary>Gets or sets the records.</summary>
+            /// {{tag}}
+            {{member}}
+        }
+        """;
+
+    private static string CreateExtensionSource(string tag) => $$"""
+        namespace Sample;
+
+        public static class Texts
+        {
+            extension(string s)
+            {
+                /// <summary>Repeats the text.</summary>
+                /// {{tag}}
+                public string Repeat(int count) => s;
+            }
+        }
+        """;
+
     private static string CreateTagSource(string tag) => $$"""
         namespace Sample;
 

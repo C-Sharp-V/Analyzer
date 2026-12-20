@@ -114,6 +114,23 @@ internal static class AnalyzerVerifier
         await Test.RunAsync().ConfigureAwait(false);
     }
 
+    public static async Task VerifyCodeFixAsync<TAnalyzer, TCodeFix>(string source, string fixedSource, (string Path, string Content) additionalFile, params DiagnosticResult[] expected)
+        where TAnalyzer : DiagnosticAnalyzer, new()
+        where TCodeFix : CodeFixProvider, new()
+    {
+        CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier> Test = new()
+        {
+            TestCode = source,
+            FixedCode = fixedSource,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+        };
+
+        Test.TestState.AnalyzerConfigFiles.Add((CSharpVConfigPath, CSharpVConfig));
+        Test.TestState.AdditionalFiles.Add(additionalFile);
+        Test.ExpectedDiagnostics.AddRange(expected);
+        await Test.RunAsync().ConfigureAwait(false);
+    }
+
     public static async Task VerifyEditorConfigAsync<TAnalyzer>(string source, string editorConfig, params DiagnosticResult[] expected)
         where TAnalyzer : DiagnosticAnalyzer, new()
     {
