@@ -10,15 +10,15 @@
 
         <AssemblyName>CSharpV.Analyzers</AssemblyName>
         <RootNamespace>CSharpV.Analyzers</RootNamespace>
-        <Version>2.3.0</Version>
+        <Version>2.3.1</Version>
         <Authors>David Le Bansais</Authors>
         <Company>C-Sharp-V</Company>
         <Product />
         <Title>C#V Analyzer</Title>
         <Description>Roslyn-based analysis of documentation tags to support code contracts.</Description>
         <Copyright>Copyright © 2026 C-Sharp-V</Copyright>
-        <AssemblyVersion>2.3.0.14</AssemblyVersion>
-        <FileVersion>2.3.0.14</FileVersion>
+        <AssemblyVersion>2.3.1.15</AssemblyVersion>
+        <FileVersion>2.3.1.15</FileVersion>
         <RepositoryUrl>https://github.com/C-Sharp-V/Analyzer</RepositoryUrl>
         <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 
