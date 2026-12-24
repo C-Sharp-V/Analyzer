@@ -1,7 +1,6 @@
 namespace CSharpV.Analyzers;
 
 using System.Linq;
-using System.Threading;
 using CSharpV.StrykerTools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,13 +11,13 @@ using Microsoft.CodeAnalysis.Operations;
 /// </content>
 public sealed partial class ContractTagAnalyzer
 {
-    private static bool IsMutableImplicitRead(IOperation operation, bool isSealed, CancellationToken cancellationToken, out LocalizableString kind, out string name)
+    private static bool IsMutableImplicitRead(IOperation operation, InvariantScope scope, out LocalizableString kind, out string name)
     {
         switch (operation)
         {
             case IRecursivePatternOperation { DeconstructSymbol: IMethodSymbol { IsStatic: false } Deconstruct } Pattern when IsMatchedWithThis(Pattern):
                 (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Deconstruct.Name);
-                return !IsImmutableDeconstruct(Deconstruct, isSealed, cancellationToken);
+                return !IsAllowedDeconstruct(Deconstruct, scope);
 
             case IListPatternOperation Pattern when IsMatchedWithThis(Pattern):
             case IImplicitIndexerReferenceOperation Reference when IsThis(Reference.Instance):
@@ -32,11 +31,11 @@ public sealed partial class ContractTagAnalyzer
     }
 
     // The method that the compiler gives to a record reads the properties named after its parameters.
-    private static bool IsImmutableDeconstruct(IMethodSymbol deconstruct, bool isSealed, CancellationToken cancellationToken)
+    private static bool IsAllowedDeconstruct(IMethodSymbol deconstruct, InvariantScope scope)
         => deconstruct.IsImplicitlyDeclared &&
            deconstruct.Parameters.SelectMany(parameter => deconstruct.ContainingType.GetMembers(parameter.Name))
                                  .OfType<IPropertySymbol>()
-                                 .All(property => IsImmutableProperty(property, isSealed, cancellationToken));
+                                 .All(property => IsAllowedProperty(property, scope));
 
     // The instance of a member in a property pattern is the value matched with the pattern.
     private static IPatternOperation GetEnclosingPattern(IOperation operation)

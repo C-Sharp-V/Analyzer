@@ -230,7 +230,7 @@ where
 
 The tag is supported in the documentation comment of a class that is not static, including an abstract class and a record class, and of a structure, including a record structure ([CSV2012](#csv2012-invariant-tag-not-supported-on-this-member)). A type can have several `<invariant>` tags: its invariant is the conjunction of their conditions. The invariant of a class also applies to the classes that derive from it, directly or indirectly. For a partial type, the tags of all its parts apply.
 
-In this version, the condition can read only state that doesn't change after the construction of the instance ([CSV2015](#csv2015-invariant-reads-mutable-state)). The invariant then holds at any time once an instance is constructed, and every constructor must establish it. The analyzer doesn't check that the constructors establish it: the verification of the code contracts does (see [CSV3000](#csv3000-code-contract-error)). Invariants over mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)).
+The condition can read only state that doesn't change after the construction of the instance, or, in a class, state that only the code of the same assembly can change, such as a property with a `private` or `internal` `set` accessor ([CSV2015](#csv2015-invariant-reads-mutable-state)). Every constructor must establish the invariant, and the members that change this state, in the class or in other types, must keep it: the invariant can be broken between two assignments, but it must hold when the member calls another member and when it ends. The analyzer doesn't check this: the verification of the code contracts does (see [CSV3000](#csv3000-code-contract-error)). Invariants over other mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)).
 
 The invariants of a type are not part of the code contract of the type in this version: AdptCore and the contract catalog don't represent them.
 
@@ -857,7 +857,7 @@ When this diagnostic is reported for a tag, [CSV2015](#csv2015-invariant-reads-m
 
 ### CSV2015: `Invariant reads mutable state`
 
-This diagnostic is reported for any `<invariant>` tag whose condition is valid, and uses, through `this`, explicitly or implicitly, a member that can change after the construction of the instance, or a static member that can change, as defined in the [Invariant Validity](#invariant-validity) section. It is reported on the `condition` attribute, once per tag, and the message names the first such member in source order.
+This diagnostic is reported for any `<invariant>` tag whose condition is valid, and uses, through `this`, explicitly or implicitly, a member that another assembly can change after the construction of the instance, or a static member that can change, as defined in the [Invariant Validity](#invariant-validity) section. It is reported on the `condition` attribute, once per tag, and the message names the first such member in source order.
 
 ```cs
 public class Counter
@@ -870,7 +870,7 @@ public class Counter
 public class PositiveCounter : Counter
 ```
 
-Invariants over mutable state are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)). Until then, an invariant over such a member can be stated with a property that cannot change, such as a get-only or `init` property.
+Invariants over such members are a future feature (see [Invariants Over Mutable State](#invariants-over-mutable-state)). Until then, an invariant can be stated with a property that cannot change, such as a get-only or `init` property, or that only the same assembly can change, with a `private` or `internal` `set` accessor.
 
 ### CSV2016: `Old value is the same as the current value`
 
@@ -1011,17 +1011,29 @@ The copy is built once per syntax tree, and only with the C#V compiler when the 
 
 ### Invariant Validity
 
-Let's call `C` the type whose documentation comment contains the `<invariant>` tag, and `expr` the string value of its `condition` attribute. A client of `C` can rely on the invariant for any instance of `C`, and the verification checks it at the end of each constructor of `C`, so `expr` is an expression evaluated on an instance of `C`, as if it were written in an instance method of `C`.
+Let's call `C` the type whose documentation comment contains the `<invariant>` tag, and `expr` the string value of its `condition` attribute. A client of `C` can rely on the invariant for any instance of `C`, and the verification checks it at the end of each constructor of `C`, and of each member that changes the state it reads, so `expr` is an expression evaluated on an instance of `C`, as if it were written in an instance method of `C`.
 
 To find the symbols that `expr` references, the analyzer binds `expr` as if it were written at the beginning of the body of a parameterless instance method of `C` that returns `void`. The condition is valid if rules 1, 2, 5, 8 and 9 of the [Condition Validity](#condition-validity) section hold, with this method as `M`. The other rules don't apply: an invariant is a property of the instances of `C`, and can use members of any accessibility, including `private` members. Since the method returns `void`, `result` is not a keyword, and is an identifier like any other.
 
-The condition reads only state that doesn't change after the construction of the instance if every member that `expr` uses through `this`, explicitly or implicitly, including the members of the base types of `C`, is one of the following:
+The condition reads only allowed state if every member that `expr` uses through `this`, explicitly or implicitly, including the members of the base types of `C`, is one of the following:
 + A `const` field, or a `readonly` field. The instance fields of a `readonly` structure are `readonly`.
 + A property that has no `set` accessor, and whose `get` accessor has no body: a get-only auto-property, or an auto-property with an `init` accessor, with or without a body. The properties generated for the positional parameters of a record are such properties. The `get` accessor of a partial property is that of its implementation.
 
   The property cannot be overridden: it is not `abstract`, and if it is `virtual` or `override`, it is `sealed` or `C` is `sealed`. A property of an interface is never in this case.
++ If `C` is a class, an instance field declared in `C`, or an auto-property declared in `C` that is neither `abstract`, `virtual` nor `override`, that no other assembly can change, as defined below. Such a member of a base class is not allowed, even if `C` can read it, since the members that change it keep the invariants of the base class, and not that of `C`.
++ A property or an instance method with a body, declared in the source of the project, in `C` or in one of its base classes, that cannot be overridden, as defined above, and doesn't implement a member of an interface. The body of its `get` accessor, or of the method, is an expression body or a single `return` statement, and every member that this body uses satisfies the rules of this list, with the same `C`. A member that uses itself, directly or indirectly, is accepted if its body uses no other member that is not.
 
-and if every static member of `C` or of another type that `expr` uses is a `const` field, a `readonly` field, or a property of the same kind, or a member that is not a field or a property, such as a method. Otherwise [CSV2015](#csv2015-invariant-reads-mutable-state) is reported. In particular, an instance method of `C`, a property whose `get` accessor has a body, an indexer, an event, and a parameter of a primary constructor that is not a record parameter, used through `this`, are reported, since C# allows a primary constructor parameter to be assigned.
+and if every static member of `C` or of another type that `expr` uses is a `const` field, a `readonly` field, or a property of the same kind, or a member that is not a field or a property, such as a method. Otherwise [CSV2015](#csv2015-invariant-reads-mutable-state) is reported. In particular, a member that another assembly can change, such as a property of a `public` class with a `public` `set` accessor, a method whose body has several statements, an indexer, an event, and a parameter of a primary constructor that is not a record parameter, used through `this`, are reported, since C# allows a primary constructor parameter to be assigned.
+
+No other assembly can change a field, or a property, if one of the following holds for the field, or for the `set` accessor of the property:
++ It is `private`, `private protected` or `internal`, or `C`, or a type that contains it, is.
++ It is `protected` or `protected internal`, and other assemblies can derive neither from `C` nor from a class of the assembly derived from it: each of these classes is `sealed`, is not accessible from other assemblies, or has only `private`, `private protected` and `internal` constructors.
+
+If the assembly has an `InternalsVisibleTo` attribute that names an assembly that is not a test assembly, what is `internal` or `private protected` is accessible from another assembly, and these rules only accept what is `private`, or contained in a `private` type. A test assembly is an assembly whose name, without the public key that can follow it in the attribute, ends with `.Test`, `.Tests`, `.UnitTests` or `.IntegrationTests`, ignoring case. The code of a test assembly is not checked, and is trusted to keep the invariant: it is not part of the product, so a test that breaks an invariant doesn't change what is proved of the product. The name is used because the attribute gives nothing else: the properties of the other project, such as `IsTestProject`, are not known when the assembly is compiled.
+
+A `set` accessor that implements an accessor of an interface, in `C` or in a derived class, can always be written from other assemblies, since it can be called through the interface.
+
+The verification of another assembly would not report a change that breaks the invariant, since the contract catalog doesn't represent invariants.
 
 A member is used through `this` even if `expr` doesn't name it on `this`:
 + An instance method converted to a delegate, as in `Items.All(IsValid)`, is used as if it were called.
@@ -1137,7 +1149,7 @@ public static int Sum(int a, int b) => a + b; // Method 'Sum' does not throw, co
 
 ### Invariants Over Mutable State
 
-In this version, the condition of an `<invariant>` tag reads only state that doesn't change after construction ([CSV2015](#csv2015-invariant-reads-mutable-state)). The verification cannot prove an invariant over mutable state yet: after a call, it knows nothing of the state that the call may have modified, which, in this version, is any object. A future version will support such invariants once the code contracts state which objects a method may modify, and which objects an instance owns. The CAWD translation library specification describes this path in its Future Features section.
+In this version, the condition of an `<invariant>` tag reads only state that doesn't change after construction, or that only the same assembly can change ([CSV2015](#csv2015-invariant-reads-mutable-state)). The verification cannot prove an invariant over other mutable state yet, such as the content of a list, or a property that another assembly can set: after a call, it knows nothing of the state that the call may have modified, which, in this version, is any object. A future version will support such invariants once the code contracts state which objects a method may modify, and which objects an instance owns. The CAWD translation library specification describes this path in its Future Features section.
 
 [adpt-pattern-spec]: https://github.com/C-Sharp-V/AdptPattern/blob/master/Doc/ADPT-PatternLibrary-Specifications.md
 [cawd-analyzer-spec]: https://github.com/C-Sharp-V/CawdAnalyzer/blob/master/Doc/CSharpV-CAWD-Analyzer-Specifications.md

@@ -32,31 +32,28 @@ internal sealed class InvariantMutableStateTests
     }
 
     [Test]
-    public async Task TestReportsFieldThatIsNotReadonly()
+    public async Task TestAcceptsPrivateFieldThatIsNotReadonly()
     {
         const string Source = """
             namespace Sample;
 
-            /// <invariant {|#0:condition="Name.Length > 0"|}>The name is not empty.</invariant>
+            /// <invariant condition="Name.Length > 0">The name is not empty.</invariant>
             public class Person(string name)
             {
                 private string Name = name;
             }
             """;
 
-        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
-            Source,
-            isCSharpV: true,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Name.Length > 0' reads field 'Name', which can change after construction")).ConfigureAwait(false);
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
     [Test]
-    public async Task TestReportsPropertyWithGetterBody()
+    public async Task TestAcceptsPropertyWithGetterBody()
     {
         const string Source = """
             namespace Sample;
 
-            /// <invariant {|#0:condition="Total >= 0"|}>The total is not negative.</invariant>
+            /// <invariant condition="Total >= 0">The total is not negative.</invariant>
             public class Counter
             {
                 private readonly int Count = 1;
@@ -66,19 +63,16 @@ internal sealed class InvariantMutableStateTests
             }
             """;
 
-        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
-            Source,
-            isCSharpV: true,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Total >= 0' reads property 'Total', which can change after construction")).ConfigureAwait(false);
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
     [Test]
-    public async Task TestReportsInstanceMethod()
+    public async Task TestAcceptsInstanceMethod()
     {
         const string Source = """
             namespace Sample;
 
-            /// <invariant {|#0:condition="IsValid()"|}>The counter is valid.</invariant>
+            /// <invariant condition="IsValid()">The counter is valid.</invariant>
             public class Counter
             {
                 /// <summary>Checks the counter.</summary>
@@ -87,10 +81,7 @@ internal sealed class InvariantMutableStateTests
             }
             """;
 
-        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
-            Source,
-            isCSharpV: true,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'IsValid()' reads method 'IsValid', which can change after construction")).ConfigureAwait(false);
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
     [Test]
@@ -279,12 +270,12 @@ internal sealed class InvariantMutableStateTests
     }
 
     [Test]
-    public async Task TestReportsPropertyWithGetterBlock()
+    public async Task TestAcceptsPropertyWithGetterBlock()
     {
         const string Source = """
             namespace Sample;
 
-            /// <invariant {|#0:condition="Total >= 0"|}>The total is not negative.</invariant>
+            /// <invariant condition="Total >= 0">The total is not negative.</invariant>
             public class Counter
             {
                 private readonly int Count = 1;
@@ -297,10 +288,7 @@ internal sealed class InvariantMutableStateTests
             }
             """;
 
-        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(
-            Source,
-            isCSharpV: true,
-            AnalyzerVerifier.Diagnostic(Id, 0, "Invariant 'Total >= 0' reads property 'Total', which can change after construction")).ConfigureAwait(false);
+        await AnalyzerVerifier.VerifyAsync<ContractTagAnalyzer>(Source, isCSharpV: true).ConfigureAwait(false);
     }
 
     [Test]

@@ -110,18 +110,19 @@ public sealed partial class ContractTagAnalyzer
 
         IOperation Operation = GetConditionOperation(boundModel, expression, context.CancellationToken);
 
-        // ! When this step is reached, invariant.Type always has a declared symbol.
-        INamedTypeSymbol Symbol = context.SemanticModel.GetDeclaredSymbol(invariant.Type, context.CancellationToken)!;
+        // ! The condition is bound in a synthetic method, which always has a containing type.
+        INamedTypeSymbol Type = boundModel.GetEnclosingSymbol(expression.SpanStart, context.CancellationToken)!.ContainingType;
+        InvariantScope Scope = new(Type, new SemanticModelProvider(boundModel), context.CancellationToken);
 
-        if (TryFindMutableMember(Operation, Symbol.IsSealed, context.CancellationToken, out LocalizableString Kind, out string Name))
+        if (TryFindMutableMember(Operation, Scope, out LocalizableString Kind, out string Name))
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.InvariantReadsMutableState, invariant.Attribute.GetLocation(), invariant.Text, Kind, Name));
     }
 
-    // In this version, an invariant reads only state that doesn't change after construction, so that it holds at any time.
-    private static bool TryFindMutableMember(IOperation operation, bool isSealed, CancellationToken cancellationToken, out LocalizableString kind, out string name)
+    // An invariant reads only state that doesn't change after construction, or that only its assembly can write, where the verification checks each member that writes it.
+    private static bool TryFindMutableMember(IOperation operation, InvariantScope scope, out LocalizableString kind, out string name)
     {
         foreach (IOperation Item in GetEvaluatedOperations(operation).OrderBy(item => item.Syntax.SpanStart))
-            if (IsMutableMemberReference(Item, isSealed, cancellationToken, out kind, out name) || IsMutableImplicitRead(Item, isSealed, cancellationToken, out kind, out name))
+            if (IsMutableMemberReference(Item, scope, out kind, out name) || IsMutableImplicitRead(Item, scope, out kind, out name))
                 return true;
 
         kind = MemberKind(nameof(Resources.MemberKindMember));
@@ -129,27 +130,27 @@ public sealed partial class ContractTagAnalyzer
         return false;
     }
 
-    private static bool IsMutableMemberReference(IOperation operation, bool isSealed, CancellationToken cancellationToken, out LocalizableString kind, out string name)
+    private static bool IsMutableMemberReference(IOperation operation, InvariantScope scope, out LocalizableString kind, out string name)
     {
         switch (operation)
         {
             case IFieldReferenceOperation { Field: IFieldSymbol Field } Reference when IsReadThroughThisOrStatic(Field, Reference.Instance):
                 (kind, name) = (MemberKind(nameof(Resources.MemberKindField)), Field.Name);
-                return !Field.IsConst && !Field.IsReadOnly;
+                return !IsAllowedField(Field, scope);
 
             case IPropertyReferenceOperation { Property: IPropertySymbol Property } Reference when IsReadThroughThisOrStatic(Property, Reference.Instance):
                 (kind, name) = Property.IsIndexer
                     ? (MemberKind(nameof(Resources.MemberKindIndexer)), SyntaxFacts.GetText(SyntaxKind.ThisKeyword))
                     : (MemberKind(nameof(Resources.MemberKindProperty)), Property.Name);
-                return Property.IsIndexer || !IsImmutableProperty(Property, isSealed, cancellationToken);
+                return Property.IsIndexer || !IsAllowedProperty(Property, scope);
 
             case IInvocationOperation { TargetMethod: IMethodSymbol { IsStatic: false } Method } Invocation when IsThis(Invocation.Instance):
                 (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Method.Name);
-                return true;
+                return !HasAllowedBody(Method, scope);
 
             case IMethodReferenceOperation { Method: IMethodSymbol { IsStatic: false } Method } Reference when IsThis(Reference.Instance):
                 (kind, name) = (MemberKind(nameof(Resources.MemberKindMethod)), Method.Name);
-                return true;
+                return !HasAllowedBody(Method, scope);
 
             case IEventReferenceOperation { Event: IEventSymbol Event } Reference when IsReadThroughThisOrStatic(Event, Reference.Instance):
                 (kind, name) = (MemberKind(nameof(Resources.MemberKindEvent)), Event.Name);
@@ -182,23 +183,23 @@ public sealed partial class ContractTagAnalyzer
     }
 
     // A property cannot change after construction if it has no set accessor, if its get accessor has no body, and if it cannot be overridden: a get-only auto-property, an auto-property with an init accessor, or a positional property of a record.
-    private static bool IsImmutableProperty(IPropertySymbol property, bool isSealed, CancellationToken cancellationToken)
+    private static bool IsImmutableProperty(IPropertySymbol property, InvariantScope scope)
     {
-        if (property.SetMethod is IMethodSymbol { IsInitOnly: false } || property.GetMethod is null || CanBeOverridden(property, isSealed))
+        if (property.SetMethod is IMethodSymbol { IsInitOnly: false } || property.GetMethod is null || CanBeOverridden(property, scope.Type.IsSealed))
             return false;
 
         // The definition of a partial property has no body, and its implementation always has one.
         IPropertySymbol CodeProperty = property.PartialImplementationPart ?? property;
-        List<SyntaxNode> DeclarationList = [.. CodeProperty.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken))];
+        List<SyntaxNode> DeclarationList = [.. CodeProperty.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(scope.CancellationToken))];
 
         // A property of a referenced assembly has no source, and its get accessor may have a body.
         return DeclarationList is [SyntaxNode Declaration] && HasGetAccessorWithoutBody(Declaration);
     }
 
     // The members of an interface are implemented by other types, even when the type that has the invariant is sealed.
-    private static bool CanBeOverridden(IPropertySymbol property, bool isSealed)
-        => property.ContainingType.TypeKind == TypeKind.Interface ||
-           ((property.IsAbstract || property.IsVirtual || property.IsOverride) && !property.IsSealed && !isSealed);
+    private static bool CanBeOverridden(ISymbol member, bool isSealed)
+        => member.ContainingType.TypeKind == TypeKind.Interface ||
+           ((member.IsAbstract || member.IsVirtual || member.IsOverride) && !member.IsSealed && !isSealed);
 
     // ! The parser gives an accessor list to every property declaration without an expression body.
     private static bool HasGetAccessorWithoutBody(SyntaxNode declaration) => declaration switch
